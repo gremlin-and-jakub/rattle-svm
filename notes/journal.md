@@ -70,3 +70,23 @@ counterexample).
 Left behind: `Binding.Word` (u64/UInt64 bridge, add64-word), `Binding.Controls`,
 `tools/run-logged.sh`, playbook entries on the outside Bazel layout, clause naming and control
 pitfalls.
+
+## 2026-12-19, rig session: P0-04
+
+Continued from `367add3` as the owner directed. `Nat-bitwise-eq_def` with `Bool-or` worked
+directly (no `WellFounded-Nat-fix` unfolding): both zero cases, then bounded induction on the first
+operand with the second free. AND followed the same pattern (the spec's byte store masks with
+`&&& 0xFF`). XOR was not needed. Then the little-endian load (`u64-le`), the exact store footprint
+(`write8-*`, `store-load`), regions (`offset-*`, `load8-*`, `store8-*`, `*-oob`) and the state
+relation (`StateRel`, registers, signed CU via `Int64.toInt`, region load/store through the
+relation). Binding: 182 of 182 from clean in 1.4 s. Every public declaration reaches `lem` or no
+axiom. Submitted P0-04 at `5053440`.
+
+Failures: `omega` over eight divisions by large powers ran for minutes (I stopped it), fixed by a
+linear abstraction. The kernel hit its step limit on a closed `Nat-pow 2 64` inside the spec
+(`toint-hi`), fixed by proving the step for symbolic `P = suc Q`. One clean svm build exited 1
+because I edited the linked binding sources while it ran (`Binding differs`). The rerun on an
+untouched tree passed (141 s).
+
+Left behind: shared lemmas in `Binding.{Bits,Load,Bytes,Store,Region,Regs,State}` and two playbook
+sections (byte-level proofs, the state relation).

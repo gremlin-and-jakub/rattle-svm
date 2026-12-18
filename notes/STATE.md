@@ -6,7 +6,7 @@ The agent updates this at the end of every session. Keep it short and current. A
 |---|---|
 | Last updated | 2026-12-19 (rig session) |
 | Phase | 0 |
-| Current step | Phase 0: P0-01, P0-02, P0-03 submitted; P0-04 (state and memory relation) next |
+| Current step | Phase 0: P0-01 to P0-04 submitted (pending review); P0-05 (one-step equivalence) next |
 | Ticket in hand | phase0-feasibility |
 | Active Rattle commit | `3237c1496bb7566637d2bacf51c67d8c984d4e56` (see `PINS`) |
 | Rattle on build rig | yes: bootstrapped from scratch at the pin (stages 4 = 5), about 101 min; exit code not captured (unknown). Smoke test, exprc and x86 model pass |
@@ -88,18 +88,14 @@ phase suite                  pass / total                   reference
 
 ## Next
 
-1. P0-04, first lemma: `Nat-lor a b ≡ bit_or a b` (translated `Nat-bitwise`, a `WellFounded-Nat-fix`,
-   against native `bit_or`), by strong induction with `WellFounded-Nat-fix-eq` (Init/WF.antt:205) and
-   native `bit_or_step` (antt/lib/native/src/Bits.antt:105). State it for any `f` with `bitwise` if it
-   generalises cleanly: `and`, `xor` reuse it. Then `readU64LE` on a byte list equals the
-   little-endian sum, and `writeBytesLE .b8` replaces exactly 8 bytes. Spec facts to keep: load tries
-   stack, input, heap, rodata in turn; store fails at once on a read-only region that contains the
-   span (no fall-through) and never writes rodata; `offsetOf` checks `vaddr ≥ base` before a UInt64
-   subtraction and the length over naturals.
-   P0-04 in full: the state and memory relation. Registers (11 translated `UInt64` in an `Array`), PC, signed
-   CU (`Int64`), frames and the four regions; full-span little-endian 8-byte load/store with
-   preservation outside the write and the bounds failure. Shared lemmas in `native/binding`.
-2. Then P0-05 (step), P0-06 (run, fuel stability, a binary with a verdict and I/O claim).
+1. P0-05, one-step equivalence over the 14 encodings. Available from P0-04 (`native/binding`, see its
+   README table): `State.StateRel` and `state-set-reg`, `state-charge`, `cu-test-*`; `Region`
+   `load8-*`, `store8-*`, `*-oob`, `stack-store-*`; `State.rel-load`, `rel-store`, `rel-off-*`;
+   `Word.add64-word`, `Alu.sub64-*`, `mov64-some`. Still open for P0-05: decoding (`step_insn`'s
+   instruction fetch and the 14 primary encodings), jumps (`ja`, `jeq`, `jne`: pc arithmetic and
+   `eval_jcc64` eq/ne), `exit` with no frames, and linking the Rattle implementation's clause view
+   (Rattle's list functions, `i64` as std ℤ) to `len`/`at`/`put` and the cu bits.
+2. Then P0-06 (run, fuel stability, a binary with a verdict and I/O claim).
 3. Feasibility clock: the bootstrap finished 2026-12-19 (about 00:06 rig time, 2026-12-18 20:06 UTC).
    About three working days of spike effort from then; then the report regardless.
 
