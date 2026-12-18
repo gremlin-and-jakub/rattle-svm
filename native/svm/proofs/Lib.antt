@@ -1,3 +1,7 @@
 mod proofs {𝓁} where
 pub mod Alu
+pub mod Vm
+pub mod Mem
+pub mod Step
+
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic

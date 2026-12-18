@@ -1,0 +1,48 @@
+-- How the crate's machine types are read as the implementation model (Binding.Model).
+from Prim.Native.Nat use ℕ
+from std.List use List, [], ◌∷◌
+from Rattle.svm.types use Code, Ok, OutOfCompute, AccessViolation, ExecutionOverrun, Status, Cont, Halt, Machine, Region, Insn, Addi, Addr, Subi, Subr, Movi, Movr, Ja, Jeqi, Jeqr, Jnei, Jner, Ldxdw, Stxdw, Exit
+from Binding.State use RegionM
+from ml.LeanSvmJit.SbpfSem use ExitCode, ExitCode-ok-con, ExitCode-out_of_compute-con, ExitCode-access_violation-con, ExitCode-execution_overrun-con
+from Binding.Model use WF, MOut, mcont, mhalt, MState, MInsn, addi, addr, subi, subr, movi, movr, ja, jeqi, jeqr, jnei, jner, ldxdw, stxdw, exit
+
+abbrev pub rv : Region → RegionM
+rv r = (r.start, (r.bytes, r.writable))
+
+abbrev pub mv : Machine → MState
+mv m = record { regs = m.regs; pc = m.pc; cu = m.cu; ro = rv m.ro; st = rv m.st; hp = rv m.hp; inp = rv m.inp }
+
+abbrev pub iv : Insn → MInsn
+iv (Addi d i) = addi d i
+iv (Addr d s) = addr d s
+iv (Subi d i) = subi d i
+iv (Subr d s) = subr d s
+iv (Movi d i) = movi d i
+iv (Movr d s) = movr d s
+iv (Ja o) = ja o
+iv (Jeqi d o i) = jeqi d o i
+iv (Jeqr d s o) = jeqr d s o
+iv (Jnei d o i) = jnei d o i
+iv (Jner d s o) = jner d s o
+iv (Ldxdw d s o) = ldxdw d s o
+iv (Stxdw d s o) = stxdw d s o
+iv Exit = exit
+
+abbrev pub cv : Code → ExitCode
+cv Ok = ExitCode-ok-con
+cv OutOfCompute = ExitCode-out_of_compute-con
+cv AccessViolation = ExitCode-access_violation-con
+cv ExecutionOverrun = ExitCode-execution_overrun-con
+
+abbrev pub ov : Status → MState → MOut
+ov Cont M = mcont M
+ov (Halt c) M = mhalt (cv c) M
+
+abbrev pub pv : List Insn → List MInsn
+pv [] = []
+pv (x ∷ xs) = iv x ∷ pv xs
+
+-- Every instruction meets the field bounds the spec's decoder guarantees.
+abbrev pub AllWF : List MInsn → Type 0
+AllWF [] = Unit {0}
+AllWF (x ∷ xs) = WF x × AllWF xs

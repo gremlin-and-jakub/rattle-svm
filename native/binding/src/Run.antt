@@ -5,7 +5,7 @@ from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 from std.List use List
 from ml.LeanSvmJit.Sbpf use VerifiedProgram, Version-v3-con
-from ml.LeanSvmJit.SbpfSem use run_fuel, step_insn, SyscallHandler, VmState, StepOutcome, StepOutcome-cont-con, StepOutcome-halt-con, ExitCode-out_of_compute-con
+from ml.LeanSvmJit.SbpfSem use run_fuel, step_insn, SyscallHandler, VmState, StepOutcome, StepOutcome-cont-con, StepOutcome-halt-con, ExitCode-out_of_compute-con, ExitCode
 from Binding.Model use MState, MInsn, MOut, mcont, mhalt, mstep
 from Binding.StepRel use SRel, OutRel
 from Binding.OneStep use Encodes, step-ok, ltdec0, zero-of, eqb-z
@@ -191,3 +191,22 @@ spike-run prog sys P ev E st M R =
   where
     lt-suc : (k : ℕ) → k < suc k
     lt-suc k = omega
+
+-- The model's run at fuel budget + 1, across one continuing step: the same result.
+pub mrun-cont : (P : List MInsn) (M M' : MState) → mstep P M ≡ mcont M'
+    → mrun (suc (meas M)) P M ≡ mrun (suc (meas M')) P M'
+mrun-cont P M M' e =
+    ap (λ k. mrun (suc k) P M) (meas-step P M M' e)
+    ∙ ap (λ o. elim o as (λ _. MOut) [ mcont X ↦ mrun (suc (meas M')) P X | mhalt c X ↦ mhalt c X ]) e
+
+-- And a halting step ends it, for any fuel.
+pub mrun-halt : (P : List MInsn) (M M' : MState) (c : ExitCode) (k : ℕ) → mstep P M ≡ mhalt c M'
+    → mrun (suc k) P M ≡ mhalt c M'
+mrun-halt P M M' c k e = ap (λ o. elim o as (λ _. MOut) [ mcont X ↦ mrun k P X | mhalt c X ↦ mhalt c X ]) e
+
+-- A continuing step lowers the budget.
+pub meas-lt : (P : List MInsn) (M M' : MState) → mstep P M ≡ mcont M' → meas M' < meas M
+meas-lt P M M' e = subst (λ z. meas M' < z) (sym (meas-step P M M' e)) (lt-s (meas M'))
+  where
+    lt-s : (k : ℕ) → k < suc k
+    lt-s k = omega

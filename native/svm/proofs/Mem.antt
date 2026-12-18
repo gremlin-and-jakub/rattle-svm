@@ -1,0 +1,69 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Mem ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], false, true, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌, inl, inr, refl, leb, length
+from std.Path use ap, subst, sym, ◌∙◌
+from Binding.State use at
+from Rattle.svm.crate.needs use eq64-returns-goal, read8-returns-goal, fits-returns-then-a-start-goal, fits-returns-then-off-n-goal, fits-returns-goal
+from Rattle.svm.crate.proofs.Vm use mleb-t, mleb-f, meqb-t, meqb-f, len-length, at-some
+from native.List use get_elem?
+
+pub fits-returns-then-a-start {𝓁} : fits-returns-then-a-start-goal {𝓁}
+fits-returns-then-a-start known = grind (mleb-f known.args.r.now.start known.args.a known.if-a-start.is)
+
+pub fits-returns-then-off-n {𝓁} : fits-returns-then-off-n-goal {𝓁}
+fits-returns-then-off-n known =
+    grind (mleb-t known.args.r.now.start known.args.a known.if-a-start.is,
+           mleb-f ((known.args.a - known.args.r.now.start) + 8) (length known.args.r.now.bytes) omega,
+           len-length known.args.r.now.bytes)
+
+pub fits-returns {𝓁} : fits-returns-goal {𝓁}
+fits-returns known =
+    let cases : (8 ≤ known.n.result - known.off.result) ⊎ (known.n.result - known.off.result < 8) = omega in
+    elim cases [
+      inl h ↦ grind (mleb-t known.args.r.now.start known.args.a known.if-a-start.is,
+                     mleb-t ((known.args.a - known.args.r.now.start) + 8) (length known.args.r.now.bytes) omega,
+                     len-length known.args.r.now.bytes)
+    | inr h ↦ grind (mleb-t known.args.r.now.start known.args.a known.if-a-start.is,
+                     mleb-f ((known.args.a - known.args.r.now.start) + 8) (length known.args.r.now.bytes) omega,
+                     len-length known.args.r.now.bytes)
+    ]
+
+pub read8-returns {𝓁} : read8-returns-goal {𝓁}
+read8-returns known =
+    let e0 : at known.args.b.now known.k.result ≡ known.element-value.value =
+        at-some known.args.b.now known.k.result known.element-value.value
+          (subst (λ s. get_elem? s known.k.result ≡ Some known.element-value.value) (known.deref.ensures.value) known.element-value.is) in
+    let e1 : at known.args.b.now (known.k.result + 1) ≡ known.element-value-2.value =
+        at-some known.args.b.now (known.k.result + 1) known.element-value-2.value
+          (subst (λ s. get_elem? s (known.k.result + 1) ≡ Some known.element-value-2.value) (known.deref-2.ensures.value) known.element-value-2.is) in
+    let e2 : at known.args.b.now (known.k.result + 2) ≡ known.element-value-3.value =
+        at-some known.args.b.now (known.k.result + 2) known.element-value-3.value
+          (subst (λ s. get_elem? s (known.k.result + 2) ≡ Some known.element-value-3.value) (known.deref-3.ensures.value) known.element-value-3.is) in
+    let e3 : at known.args.b.now (known.k.result + 3) ≡ known.element-value-4.value =
+        at-some known.args.b.now (known.k.result + 3) known.element-value-4.value
+          (subst (λ s. get_elem? s (known.k.result + 3) ≡ Some known.element-value-4.value) (known.deref-4.ensures.value) known.element-value-4.is) in
+    let e4 : at known.args.b.now (known.k.result + 4) ≡ known.element-value-5.value =
+        at-some known.args.b.now (known.k.result + 4) known.element-value-5.value
+          (subst (λ s. get_elem? s (known.k.result + 4) ≡ Some known.element-value-5.value) (known.deref-5.ensures.value) known.element-value-5.is) in
+    let e5 : at known.args.b.now (known.k.result + 5) ≡ known.element-value-6.value =
+        at-some known.args.b.now (known.k.result + 5) known.element-value-6.value
+          (subst (λ s. get_elem? s (known.k.result + 5) ≡ Some known.element-value-6.value) (known.deref-6.ensures.value) known.element-value-6.is) in
+    let e6 : at known.args.b.now (known.k.result + 6) ≡ known.element-value-7.value =
+        at-some known.args.b.now (known.k.result + 6) known.element-value-7.value
+          (subst (λ s. get_elem? s (known.k.result + 6) ≡ Some known.element-value-7.value) (known.deref-7.ensures.value) known.element-value-7.is) in
+    let e7 : at known.args.b.now (known.k.result + 7) ≡ known.element-value-8.value =
+        at-some known.args.b.now (known.k.result + 7) known.element-value-8.value
+          (subst (λ s. get_elem? s (known.k.result + 7) ≡ Some known.element-value-8.value) (known.deref-8.ensures.value) known.element-value-8.is) in
+    grind (e0, e1, e2, e3, e4, e5, e6, e7, known.lo.is, known.hi.is, known.k.is)
+
+pub eq64-returns {𝓁} : eq64-returns-goal {𝓁}
+eq64-returns known =
+    let cases : (known.args.a ≡ known.args.b) ⊎ ((known.args.a < known.args.b) ⊎ (known.args.b < known.args.a)) = omega in
+    elim cases [
+      inl e ↦ grind (e, meqb-t known.args.a known.args.b e)
+    | inr (inl h) ↦ grind (meqb-f known.args.a known.args.b (λ q. absurd (omega)))
+    | inr (inr h) ↦ grind (meqb-f known.args.a known.args.b (λ q. absurd (omega)))
+    ]

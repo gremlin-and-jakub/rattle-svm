@@ -22,3 +22,330 @@ pub fn add64(dst: u64, src: u64) -> u64
 {
     dst.wrapping_add(src)
 }
+
+ghost { from Binding.Ints use sx32 as model_sx32, sx16 as model_sx16, jt as model_jt };
+ghost { from Binding.State use at as model_at, put as model_put };
+ghost { use Rattle.svm.specs.Vm as vm };
+ghost { from Binding.Run use mrun, meas };
+ghost { from Binding.Model use mhalt, mstep, eqb as model_eqb, ifb, setreg, setpc, exec, WF, fits as model_fits, le8 as model_le8, wr8 as model_wr8, mload, mstore };
+
+/// Sign extension of a 32-bit immediate to 64 bits: Binding.Ints.sx32 (the model's reading of the
+/// spec's `UInt64.ofInt (Int32.toInt imm)`).
+#[total]
+pub fn sx32(i: u32) -> u64
+    ensures { result ≡ model_sx32 i }
+{
+    if i < 0x8000_0000 { i as u64 } else { (i as u64) + 0xFFFF_FFFF_0000_0000 }
+}
+
+/// Sign extension of a 16-bit offset to 64 bits: Binding.Ints.sx16.
+#[total]
+pub fn sx16(o: u16) -> u64
+    ensures { result ≡ model_sx16 o }
+{
+    if o < 0x8000 { o as u64 } else { (o as u64) + 0xFFFF_FFFF_FFFF_0000 }
+}
+
+/// A register read: the model's `at` on the register list.
+#[total]
+pub fn reg(regs: &[u64; 11], r: u8) -> u64
+    requires { r < 11 }
+    ensures { result ≡ model_at regs.now r }
+{
+    regs[r as usize]
+}
+
+/// A memory region: start address, bytes, writable flag (the model's RegionM).
+#[derive(Drop)]
+pub struct Region {
+    start: u64,
+    bytes: Vec<u8>,
+    writable: bool,
+}
+
+/// The machine state (the model's MState).
+#[derive(Drop)]
+pub struct Machine {
+    regs: [u64; 11],
+    pc: u64,
+    cu: u64,
+    ro: Region,
+    st: Region,
+    hp: Region,
+    inp: Region,
+}
+
+/// The 14 forms, with the same raw fields as Binding.Model.MInsn.
+#[derive(Drop)]
+pub enum Insn {
+    Addi(u8, u32),
+    Addr(u8, u8),
+    Subi(u8, u32),
+    Subr(u8, u8),
+    Movi(u8, u32),
+    Movr(u8, u8),
+    Ja(u16),
+    Jeqi(u8, u16, u32),
+    Jeqr(u8, u8, u16),
+    Jnei(u8, u16, u32),
+    Jner(u8, u8, u16),
+    Ldxdw(u8, u8, u16),
+    Stxdw(u8, u8, u16),
+    Exit,
+}
+
+/// Exit codes the subset produces (the spec's ExitCode constructors of the same names).
+#[derive(Drop)]
+pub enum Code {
+    Ok,
+    OutOfCompute,
+    AccessViolation,
+    ExecutionOverrun,
+}
+
+/// A step's outcome: continue, or halt with a code (the model's MOut, with the machine beside it).
+#[derive(Drop)]
+pub enum Status {
+    Cont,
+    Halt(Code),
+}
+
+/// The jump target pc + 1 + sext16(o), as the model's jt (natural subtraction).
+#[total]
+pub fn target(pc: u64, o: u16) -> u64
+    requires { pc < 2 ^ 63 }
+    ensures { result ≡ model_jt pc o }
+{
+    let up = pc + 1 + (o as u64);
+    if o < 0x8000 { up } else if up < 0x1_0000 { 0 } else { up - 0x1_0000 }
+}
+
+/// Whether the 8 bytes at address a lie inside region r (the model's fits).
+#[total]
+pub fn fits(r: &Region, a: u64) -> bool
+    ensures { result ≡ model_fits (vm.rv r.now) a }
+    ensures inside { result ≡ true → (r.now.start ≤ a) × ((a - r.now.start) + 8 ≤ length r.now.bytes) }
+{
+    if a < r.start {
+        return false;
+    }
+    let off = a - r.start;
+    let n = r.bytes.len() as u64;
+    if off > n {
+        return false;
+    }
+    n - off >= 8
+}
+
+/// The 8 bytes at offset k, little-endian (the model's le8).
+#[total]
+pub fn read8(b: &Vec<u8>, k: u64) -> u64
+    requires { k + 8 ≤ length b.now }
+    ensures { result ≡ model_le8 b.now k }
+{
+    let k = k as usize;
+    let lo = (b[k] as u64) + (b[k + 1] as u64) * 0x100 + (b[k + 2] as u64) * 0x1_0000 + (b[k + 3] as u64) * 0x100_0000;
+    let hi = (b[k + 4] as u64) + (b[k + 5] as u64) * 0x100 + (b[k + 6] as u64) * 0x1_0000 + (b[k + 7] as u64) * 0x100_0000;
+    lo + hi * 0x1_0000_0000
+}
+
+/// Writes v's 8 bytes little-endian at offset k (the model's wr8).
+#[total]
+pub fn write8(b: &mut Vec<u8>, k: u64, v: u64)
+    requires { k + 8 ≤ length b.old }
+    ensures { b.new ≡ model_wr8 b.old k v }
+{
+    let k = k as usize;
+    b[k] = (v % 0x100) as u8;
+    b[k + 1] = ((v >> 8) % 0x100) as u8;
+    b[k + 2] = ((v >> 16) % 0x100) as u8;
+    b[k + 3] = ((v >> 24) % 0x100) as u8;
+    b[k + 4] = ((v >> 32) % 0x100) as u8;
+    b[k + 5] = ((v >> 40) % 0x100) as u8;
+    b[k + 6] = ((v >> 48) % 0x100) as u8;
+    b[k + 7] = ((v >> 56) % 0x100) as u8;
+}
+
+/// ldxdw's memory step from address a into register d: the first of stack, input, heap, rodata that
+/// holds the 8 bytes (the model's mload). On an access violation the machine is unchanged.
+#[total]
+pub fn load(m: &mut Machine, d: u8, a: u64) -> Status
+    requires { d < 11 }
+    requires { m.old.pc < 2 ^ 63 }
+    ensures { vm.ov result (vm.mv m.new) ≡ mload (vm.mv m.old) d a }
+{
+    if fits(&m.st, a) {
+        m.regs[d as usize] = read8(&m.st.bytes, a - m.st.start);
+    } else if fits(&m.inp, a) {
+        m.regs[d as usize] = read8(&m.inp.bytes, a - m.inp.start);
+    } else if fits(&m.hp, a) {
+        m.regs[d as usize] = read8(&m.hp.bytes, a - m.hp.start);
+    } else if fits(&m.ro, a) {
+        m.regs[d as usize] = read8(&m.ro.bytes, a - m.ro.start);
+    } else {
+        return Status::Halt(Code::AccessViolation);
+    }
+    m.pc += 1;
+    Status::Cont
+}
+
+/// stxdw's memory step writing v at address a: the first of stack, input, heap that holds the 8
+/// bytes decides; written if writable, else an access violation; none: an access violation (the
+/// model's mstore; rodata is never written). On an access violation the machine is unchanged.
+#[total]
+pub fn store(m: &mut Machine, a: u64, v: u64) -> Status
+    requires { m.old.pc < 2 ^ 63 }
+    ensures { vm.ov result (vm.mv m.new) ≡ mstore (vm.mv m.old) a v }
+{
+    if fits(&m.st, a) {
+        if !m.st.writable {
+            return Status::Halt(Code::AccessViolation);
+        }
+        let k = a - m.st.start;
+        write8(&mut m.st.bytes, k, v);
+    } else if fits(&m.inp, a) {
+        if !m.inp.writable {
+            return Status::Halt(Code::AccessViolation);
+        }
+        let k = a - m.inp.start;
+        write8(&mut m.inp.bytes, k, v);
+    } else if fits(&m.hp, a) {
+        if !m.hp.writable {
+            return Status::Halt(Code::AccessViolation);
+        }
+        let k = a - m.hp.start;
+        write8(&mut m.hp.bytes, k, v);
+    } else {
+        return Status::Halt(Code::AccessViolation);
+    }
+    m.pc += 1;
+    Status::Cont
+}
+
+/// Equality of two words, as the model's eqb.
+#[total]
+pub fn eq64(a: u64, b: u64) -> bool
+    ensures { result ≡ model_eqb a b }
+{
+    a == b
+}
+
+/// The next pc of a conditional jump: the target when taken, else pc + 1 (the model's ifb).
+#[total]
+pub fn branch(pc: u64, taken: bool, o: u16) -> u64
+    requires { pc < 2 ^ 63 }
+    ensures { result ≡ ifb taken (model_jt pc o) (pc + 1) }
+{
+    if taken { target(pc, o) } else { pc + 1 }
+}
+
+/// One decoded instruction on an already charged machine, as the model's exec. On a halt the
+/// machine is left exactly as it was.
+#[total]
+pub fn exec(m: &mut Machine, ins: &Insn) -> Status
+    requires { m.old.pc < 2 ^ 63 }
+    requires { WF (vm.iv ins.now) }
+    ensures { vm.ov result (vm.mv m.new) ≡ exec (vm.iv ins.now) (vm.mv m.old) }
+{
+    match ins {
+        Insn::Addi(d, i) => {
+            m.regs[*d as usize] = reg(&m.regs, *d).wrapping_add(sx32(*i));
+            m.pc += 1;
+            Status::Cont
+        }
+        Insn::Addr(d, s) => {
+            m.regs[*d as usize] = reg(&m.regs, *d).wrapping_add(reg(&m.regs, *s));
+            m.pc += 1;
+            Status::Cont
+        }
+        Insn::Subi(d, i) => {
+            m.regs[*d as usize] = reg(&m.regs, *d).wrapping_sub(sx32(*i));
+            m.pc += 1;
+            Status::Cont
+        }
+        Insn::Subr(d, s) => {
+            m.regs[*d as usize] = reg(&m.regs, *d).wrapping_sub(reg(&m.regs, *s));
+            m.pc += 1;
+            Status::Cont
+        }
+        Insn::Movi(d, i) => {
+            m.regs[*d as usize] = sx32(*i);
+            m.pc += 1;
+            Status::Cont
+        }
+        Insn::Movr(d, s) => {
+            m.regs[*d as usize] = reg(&m.regs, *s);
+            m.pc += 1;
+            Status::Cont
+        }
+        Insn::Ja(o) => {
+            m.pc = target(m.pc, *o);
+            Status::Cont
+        }
+        Insn::Jeqi(d, o, i) => {
+            m.pc = branch(m.pc, eq64(reg(&m.regs, *d), sx32(*i)), *o);
+            Status::Cont
+        }
+        Insn::Jeqr(d, s, o) => {
+            m.pc = branch(m.pc, eq64(reg(&m.regs, *d), reg(&m.regs, *s)), *o);
+            Status::Cont
+        }
+        Insn::Jnei(d, o, i) => {
+            m.pc = branch(m.pc, !eq64(reg(&m.regs, *d), sx32(*i)), *o);
+            Status::Cont
+        }
+        Insn::Jner(d, s, o) => {
+            m.pc = branch(m.pc, !eq64(reg(&m.regs, *d), reg(&m.regs, *s)), *o);
+            Status::Cont
+        }
+        Insn::Ldxdw(d, s, o) => {
+            let a = reg(&m.regs, *s).wrapping_add(sx16(*o));
+            load(m, *d, a)
+        }
+        Insn::Stxdw(d, s, o) => {
+            let a = reg(&m.regs, *d).wrapping_add(sx16(*o));
+            let v = reg(&m.regs, *s);
+            store(m, a, v)
+        }
+        Insn::Exit => Status::Halt(Code::Ok),
+    }
+}
+
+/// One step of the machine, as the model's mstep: out of compute when the signed cu is at most 0
+/// (bits 0 or at least 2^63), then execution overrun when pc is past the program, else charge one
+/// unit and run the instruction at pc. On a halt the machine is unchanged.
+#[total]
+pub fn step(prog: &Vec<Insn>, m: &mut Machine) -> Status
+    requires { vm.AllWF (vm.pv prog.now) }
+    ensures { vm.ov result (vm.mv m.new) ≡ mstep (vm.pv prog.now) (vm.mv m.old) }
+{
+    if m.cu == 0 {
+        return Status::Halt(Code::OutOfCompute);
+    }
+    if m.cu >= 0x8000_0000_0000_0000 {
+        return Status::Halt(Code::OutOfCompute);
+    }
+    if m.pc >= prog.len() as u64 {
+        return Status::Halt(Code::ExecutionOverrun);
+    }
+    m.cu -= 1;
+    exec(m, &prog[m.pc as usize])
+}
+
+/// Runs the machine until it halts, as the model's run with fuel toNat(cu) + 1 (Binding.Run.mrun with
+/// meas + 1): the returned code and the final machine are what the model's run halts with. The loop
+/// ends because each continuing step lowers the remaining budget (Binding.Run.meas-lt).
+#[total]
+pub fn run(prog: &Vec<Insn>, m: &mut Machine) -> Code
+    requires { vm.AllWF (vm.pv prog.now) }
+    ensures { mrun (meas (vm.mv m.old) + 1) (vm.pv prog.now) (vm.mv m.old) ≡ mhalt (vm.cv result) (vm.mv m.new) }
+{
+    'steps: loop {
+        match step(prog, m) {
+            Status::Cont => {}
+            Status::Halt(c) => {
+                return c;
+            }
+        }
+    }
+}

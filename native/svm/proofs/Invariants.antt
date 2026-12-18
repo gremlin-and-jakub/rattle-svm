@@ -1,0 +1,15 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc
+from RattleGenerated.Prelude use ◌≡◌, ◌+◌
+from Rattle.svm.crate.given use run-given
+from Rattle.svm.specs.Vm use mv, pv
+from Binding.Run use mrun, meas
+
+abbrev pub run {𝓁} : run-given {𝓁, _}
+run = record {
+  steps = λ now. mrun (meas (mv now.args.m.old) + 1) (pv now.prog.now) (mv now.args.m.old)
+               ≡ mrun (meas (mv now.m.old) + 1) (pv now.prog.now) (mv now.m.old);
+  steps-measure = λ now. meas (mv now.m);
+}

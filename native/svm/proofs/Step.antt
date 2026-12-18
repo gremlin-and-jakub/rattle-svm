@@ -1,0 +1,45 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Step ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], false, true, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌, ◌^◌, ◌*◌, inl, inr, refl, length
+from native.List use get_elem?
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.svm.crate.needs use step-returns-then-cu-ge9223372036854775808-goal, step-returns-then-pc-len-goal, step-exec-requires-goal, step-returns-goal
+from Rattle.svm.crate.proofs.Vm use mleb-t, mleb-f, meqb-t, meqb-f, plen-pv, slot-pv, allwf-slot
+from Rattle.svm.specs.Vm use pv, iv
+from Binding.Model use WF
+
+pub step-returns-then-cu-ge9223372036854775808 {𝓁} : step-returns-then-cu-ge9223372036854775808-goal {𝓁}
+step-returns-then-cu-ge9223372036854775808 known =
+    grind (meqb-f known.args.m.old.cu 0 known.if-cu-eq0.is,
+           mleb-t (2 ^ 63) known.args.m.old.cu known.if-cu-ge9223372036854775808.is, known.end-m)
+
+pub step-returns-then-pc-len {𝓁} : step-returns-then-pc-len-goal {𝓁}
+step-returns-then-pc-len known =
+    grind (meqb-f known.args.m.old.cu 0 known.if-cu-eq0.is,
+           mleb-f (2 ^ 63) known.args.m.old.cu known.if-cu-ge9223372036854775808.is,
+           mleb-t (length known.args.prog.now) known.args.m.old.pc (subst (λ z. z ≤ known.args.m.old.pc) known.len.ensures.value known.if-pc-len.is),
+           plen-pv known.args.prog.now, known.end-m)
+
+pub step-exec-requires {𝓁} : step-exec-requires-goal {𝓁}
+step-exec-requires known =
+    let lt : known.args.m.old.pc < length known.args.prog.now = subst (λ z. known.args.m.old.pc < z) known.len.ensures.value known.if-pc-len.is in
+    let el : get_elem? known.args.prog.now known.args.m.old.pc ≡ Some known.element-value.value =
+        subst (λ s. get_elem? s known.args.m.old.pc ≡ Some known.element-value.value) known.deref.ensures.value known.element-value.is in
+    record { unnamed-1 = grind (lt, known.ranges.prog-facts.0, known.wide_words.address_space)
+    ; unnamed-2 = subst (λ i. WF i) (slot-pv known.args.prog.now known.args.m.old.pc known.element-value.value el)
+        (allwf-slot (pv known.args.prog.now) known.requires known.args.m.old.pc (subst (λ z. known.args.m.old.pc < z) (sym (plen-pv known.args.prog.now)) lt)) }
+
+pub step-returns {𝓁} : step-returns-goal {𝓁}
+step-returns known =
+    let lt : known.args.m.old.pc < length known.args.prog.now = subst (λ z. known.args.m.old.pc < z) known.len.ensures.value known.if-pc-len.is in
+    let el : get_elem? known.args.prog.now known.args.m.old.pc ≡ Some known.element-value.value =
+        subst (λ s. get_elem? s known.args.m.old.pc ≡ Some known.element-value.value) known.deref.ensures.value known.element-value.is in
+    grind (meqb-f known.args.m.old.cu 0 known.if-cu-eq0.is,
+           mleb-f (2 ^ 63) known.args.m.old.cu known.if-cu-ge9223372036854775808.is,
+           mleb-f (length known.args.prog.now) known.args.m.old.pc lt,
+           plen-pv known.args.prog.now,
+           slot-pv known.args.prog.now known.args.m.old.pc known.element-value.value el,
+           known.exec.ensures.value)

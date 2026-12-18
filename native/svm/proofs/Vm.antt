@@ -1,0 +1,57 @@
+-- General facts linking the model's decisions and list reads (Binding.Model, Binding.State) to what
+-- Rattle's clauses see.
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], false, true, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, refl
+from native.List use get_elem?
+from std.Path use ap, subst, sym, ◌∙◌
+from Binding.Model use leb, eqb, slot, plen, WF, MInsn
+from Rattle.svm.types use Insn
+from Rattle.svm.specs.Vm use iv, pv, AllWF
+from Binding.State use at, len
+from RattleGenerated.Prelude use length
+
+pub mleb-t : (a b : ℕ) → a ≤ b → leb a b ≡ true
+mleb-t zero b h = refl
+mleb-t (suc a) zero h = absurd omega
+mleb-t (suc a) (suc b) h = mleb-t a b omega
+
+pub mleb-f : (a b : ℕ) → b < a → leb a b ≡ false
+mleb-f zero b h = absurd omega
+mleb-f (suc a) zero h = refl
+mleb-f (suc a) (suc b) h = mleb-f a b omega
+
+pub at-some : (xs : List ℕ) (i v : ℕ) → get_elem? xs i ≡ Some v → at xs i ≡ v
+at-some [] i v e = absurd (grind (e))
+at-some (x ∷ xs) zero v e = grind (e)
+at-some (x ∷ xs) (suc i) v e = at-some xs i v (grind (e))
+
+pub len-length : (xs : List ℕ) → len xs ≡ length xs
+len-length [] = refl
+len-length (x ∷ xs) = ap suc (len-length xs)
+
+pub meqb-t : (a b : ℕ) → a ≡ b → eqb a b ≡ true
+meqb-t zero zero e = refl
+meqb-t zero (suc b) e = absurd omega
+meqb-t (suc a) zero e = absurd omega
+meqb-t (suc a) (suc b) e = meqb-t a b omega
+
+pub meqb-f : (a b : ℕ) → ¬ (a ≡ b) → eqb a b ≡ false
+meqb-f zero zero e = absurd (e refl)
+meqb-f zero (suc b) e = refl
+meqb-f (suc a) zero e = refl
+meqb-f (suc a) (suc b) e = meqb-f a b (λ q. e (ap suc q))
+
+pub plen-pv : (xs : List Insn) → plen (pv xs) ≡ length xs
+plen-pv [] = refl
+plen-pv (x ∷ xs) = ap suc (plen-pv xs)
+
+pub slot-pv : (xs : List Insn) (k : ℕ) (x : Insn) → get_elem? xs k ≡ Some x → slot (pv xs) k ≡ iv x
+slot-pv [] k x e = absurd (grind (e))
+slot-pv (y ∷ ys) zero x e = ap iv (grind (e))
+slot-pv (y ∷ ys) (suc k) x e = slot-pv ys k x (grind (e))
+
+pub allwf-slot : (P : List MInsn) → AllWF P → (k : ℕ) → k < plen P → WF (slot P k)
+allwf-slot [] w k h = absurd omega
+allwf-slot (x ∷ xs) w zero h = w.0
+allwf-slot (x ∷ xs) w (suc k) h = allwf-slot xs w.1 k omega
