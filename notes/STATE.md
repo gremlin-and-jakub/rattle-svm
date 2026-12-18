@@ -4,16 +4,16 @@ The agent updates this at the end of every session. Keep it short and current. A
 
 | | |
 |---|---|
-| Last updated | 2026-12-18 |
+| Last updated | 2026-12-19 (repository evidence only, last rig report 2026-12-18) |
 | Phase | 0 |
-| Current step | Phase 0, step 3 (bootstrap running); step 6 next |
+| Current step | Phase 0, confirm bootstrap status on the rig. Step 6 has AnTT bindings, Rattle contract pending |
 | Ticket in hand | phase0-feasibility |
 | Active Rattle commit | `3237c1496bb7566637d2bacf51c67d8c984d4e56` (see `PINS`) |
-| Rattle built on this host | in progress: stage 0 done, stage 1 running (started 22:25 local) |
-| lean-svm-jit built on this host | yes: `lake build` at its pin, 84 jobs, 0 warnings, 2 min 20 s |
+| Rattle on build rig | Last committed report had stage 1 running. Check the rig before resuming |
+| lean-svm-jit on build rig | yes: `lake build` at its pin, 84 jobs, 0 warnings, 2 min 20 s |
 | Upstream Rattle has moved | no (checked 2026-12-18) |
 
-## Scoreboard at last update
+## Scoreboard at last build-rig update
 
 ```
 rattle-svm scoreboard
@@ -48,13 +48,14 @@ phase suite                  pass / total                   reference
   Also present: `ar-lean-svm` (built under an earlier brief; oracle only) and `firedancer`, both at pin.
 - Step 4: lean-svm-jit builds and its proofs check: `lake build`, 84 jobs, exit 0, no warnings (so no
   `sorry`), no `axiom` declarations in `LeanSvmJit/`. Log in `notes/logs/` (not committed).
-- Step 3: bootstrap running in the background (`notes/logs/bootstrap.log`).
+- Step 3: bootstrap started in the background (`notes/logs/bootstrap.log`).
 - Step 5: exprc read; building it waits for the bootstrap.
 - Step 6: the specification itself translates: both lean-svm-jit files compile unchanged under
   Lean 4.35.0, and the translation of the whole semantics passes both kernels (2338 of 2338),
-  resting on `lem` and a choice axiom `eps`, both of which Lean itself reports the spec uses
-  (`Classical.choice`). AnTT binding lemmas for add64 check from clean (`native/binding`, 1.5 s).
-  A Rattle contract against them waits for the bootstrap.
+  with inherited assumptions T2–T4 and translation fidelity T1. At `be7f639` the
+  [binding notes](../native/binding/README.md) report 13/13 clean checks (about 1.5 s)
+  covering add64, sub64 and mov64. Their per-lemma audit reaches lem and eps, with
+  no ac reported for those lemmas. A Rattle contract is still a separate step.
 - Step 6 groundwork: the translator works end to end on our own small Lean file (`native/lean-route`,
   `notes/lean-route.md`), with a caveat: the output rests on excluded middle.
 - Step 7 groundwork: SBPFv3 chosen; semantics read from solana-sbpf 0.27.0; a hand-written AnTT spec

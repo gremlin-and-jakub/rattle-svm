@@ -1,6 +1,6 @@
 # Native implementation
 
-Empty. The Rattle implementation and its proofs will go here.
+Phase 0 uses [binding](binding/README.md) for lemmas over the translated specification. The earlier [Lean translation trial](lean-route/) and [hand-written subset](spike/spec/) are experiments. The latter has no authority over the implementation. See [owner decisions](../notes/owner-decisions.md) and the [draft spike theorem](../notes/spike-theorem.md).
 
 Planned layout:
 
