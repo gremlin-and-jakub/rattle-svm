@@ -1,5 +1,7 @@
 # Lean route: first trial on our own small Lean file
 
+> Historical experiments in sequence. For the active target use [the pinned translation](../spec/TRANSLATION.md), [current bindings](../native/binding/README.md) and [owner decisions](owner-decisions.md).
+
 2026-12-18. Not lean-svm: a Lean 4.35.0 copy of the spike spec, core Lean only
 (`native/lean-route/SbpfLean/Spec.lean`), translated with the Rattle checkout's translator by
 `native/lean-route/translate.sh WORK` (it follows `run.sh`'s `grh` path with our own roots).
@@ -87,5 +89,4 @@ A project mounting the translated library as `ml` checks; the lemmas, checked fr
   `some (UInt64-add a b)` (by `refl`).
 - `add64-val`: the value of that sum is `(a + b) % 2^64` on naturals.
 
-They rest on `lem` and `eps`, both inherited from the spec as above. Whether those become ledger
-entries is the owner's call; see `notes/STATE.md`.
+They rest on `lem` and `eps`, both inherited from the spec as above. The owner subsequently approved the inherited assumptions in [the decision record](owner-decisions.md).

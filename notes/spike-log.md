@@ -1,5 +1,7 @@
 # Phase 0 spike log
 
+> Early experiment under the previous brief. The 23 examples concern the hand-written subset. They give no verdict on the translated Rattle implementation. See [current state](STATE.md).
+
 Times are the host's local clock. The host runs other jobs too, so wall-clock figures are upper
 bounds.
 

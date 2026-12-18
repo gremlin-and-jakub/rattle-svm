@@ -1,5 +1,7 @@
 # sBPF spike: semantics extracted from source
 
+> Historical solana-sbpf comparison for the original hand-written draft. The [pinned lean-svm-jit translation](../spec/TRANSLATION.md) governs the current contract. Recheck differences in error detail, memory, exit and metering there. Preserve the full [spike theorem](spike-theorem.md) even where this experiment recorded less.
+
 Source: `solana-sbpf` 0.27.0, https://github.com/anza-xyz/sbpf (repository listed on crates.io),
 tag v0.27.0, commit da5dbc0f016706258c47099faabb92dd10b89c85. Chosen because Agave's latest
 `solana-program-runtime` (4.5.1, checked on crates.io 2026-12-18) pins `solana-sbpf = "=0.27.0"`.

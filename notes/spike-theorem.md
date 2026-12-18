@@ -31,3 +31,12 @@ executable produces equals the image of what the translated `runFuel` returns wi
 Preconditions, exclusions, observable outputs: to be filled in as the contract is written. No
 precondition may exclude an input the specification gives an answer for, except programs using
 opcodes outside the covered set, which the spike rejects before running.
+
+## Implementation checklist for the existing statement
+
+This is still a draft. [Board cards P0-03 through P0-06](../board/README.md) collect evidence for it. Keep this statement intact while refining its representation. Report every unproved link.
+
+- Identify the exact v3 program representation, 14 primary bytes, alternative decoding questions, verifier and mapping from raw bytes. A proof starting with decoded instructions leaves admission open.
+- Account for every defined initial state, including signed CU, registers, memory, PC and any frames. Prove representation coverage or document the gap. Preserve failure states, unused registers and memory outside a write.
+- Separate termination and permitted host aborts from normal return. Specify what the caller observes through the complete input/output path. Record PC and frame projections if part of that interface.
+- Show per-theorem assumptions alongside crate allowances. Keep T1 and the original Lean and Firedancer comparisons explicit. No precondition, exclusion or target has been added by this checklist.

@@ -9,4 +9,4 @@
 - rattle/README.md: bootstrap needs the x86 model *sources* in ../x86-model (it checks
   them against lock files); it does not need the model built first. The bootstrap can run before the x86 model is built.
 - antt pins its own Rust toolchain: nightly-2026-08-15 (antt/rust-toolchain.toml). rustup fetches it on demand.
-- The checkout has its own CLAUDE.md/AGENTS.md (pointers to skills/). Read as reference only (rule 7).
+- The checkout has its own CLAUDE.md/AGENTS.md (pointers to skills/). Read as reference only. The project's own [agent instructions](../AGENTS.md) govern this checkout.

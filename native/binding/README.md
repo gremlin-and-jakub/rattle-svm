@@ -10,8 +10,7 @@ check from clean, with `vendor/rattle` at its pin and AnTT's release build:
 (cd native/binding && ../../vendor/rattle/antt/target/release/antt check --no-cache src)
 ```
 
-These are AnTT results, not yet a Rattle contract: a Rattle function whose contract is stated with
-these definitions waits for the Rattle bootstrap.
+These are AnTT binding results. [P0-03](../../board/README.md) requires a real Rattle function with a contract referring to these definitions. Verify the bootstrap status on the build rig. Keep allowed and reached axioms separate.
 
 ## What is proved (Rattle 3237c14; `antt check --no-cache src`: 13 of 13, about 1.5 s)
 

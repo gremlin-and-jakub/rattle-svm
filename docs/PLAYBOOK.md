@@ -13,7 +13,8 @@ If an entry turns into a procedure with steps, make it a skill under `.claude/sk
 
 ## Writing contracts
 
-Nothing yet.
+- Name the translated definition and observable output before writing the proof. Start with the [add64 bindings](../native/binding/README.md). Separate the pure function, its actual caller and the executable input/output claim. Record every remaining abort or host assumption.
+- Preserve the reviewed contract while checking a deliberately wrong local implementation. Confirm the failure is a proof failure for the intended reason. See [the engineering guide](ENGINE.md) for the first control and what to record.
 
 ## Proving in AnTT
 
