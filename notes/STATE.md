@@ -88,7 +88,15 @@ phase suite                  pass / total                   reference
 
 ## Next
 
-1. P0-04: the state and memory relation. Registers (11 translated `UInt64` in an `Array`), PC, signed
+1. P0-04, first lemma: `Nat-lor a b ≡ bit_or a b` (translated `Nat-bitwise`, a `WellFounded-Nat-fix`,
+   against native `bit_or`), by strong induction with `WellFounded-Nat-fix-eq` (Init/WF.antt:205) and
+   native `bit_or_step` (antt/lib/native/src/Bits.antt:105). State it for any `f` with `bitwise` if it
+   generalises cleanly: `and`, `xor` reuse it. Then `readU64LE` on a byte list equals the
+   little-endian sum, and `writeBytesLE .b8` replaces exactly 8 bytes. Spec facts to keep: load tries
+   stack, input, heap, rodata in turn; store fails at once on a read-only region that contains the
+   span (no fall-through) and never writes rodata; `offsetOf` checks `vaddr ≥ base` before a UInt64
+   subtraction and the length over naturals.
+   P0-04 in full: the state and memory relation. Registers (11 translated `UInt64` in an `Array`), PC, signed
    CU (`Int64`), frames and the four regions; full-span little-endian 8-byte load/store with
    preservation outside the write and the bounds failure. Shared lemmas in `native/binding`.
 2. Then P0-05 (step), P0-06 (run, fuel stability, a binary with a verdict and I/O claim).
