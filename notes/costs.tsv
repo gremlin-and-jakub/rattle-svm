@@ -25,3 +25,4 @@
 2026-12-19	le-load	0	3237c14	22	3	30	1.16	P0-04: Nat-land_native, cast/or/shift value lemmas, u32-le and u64-le (spec readU64LE = little-endian byte sum, any ByteArray); all first-try after the Bits pattern; lem only
 2026-12-19	le-store	0	3237c14	38	9	55	1.20	P0-04: Bytes (get!/set! as lists) and Store (stxdw write: size, outside unchanged, inside bytes, store-load round trip); one omega timeout replaced by linear abstraction; lem only
 2026-12-19	regions	0	3237c14	35	7	40	1.21	P0-04: Region (ite-dec, offsetOf three cases, width-8 load/store restated by refl, every load/store case incl. read-only immediate failure, stack store-then-load end to end); lem only
+2026-12-19	state-rel	0	3237c14	43	14	70	1.25	P0-04: Regs, State (StateRel; registers read/write; signed CU test and charge via toInt; region offsets/load/store through relation); one kernel step-limit fixed by symbolic P=suc Q; lem only

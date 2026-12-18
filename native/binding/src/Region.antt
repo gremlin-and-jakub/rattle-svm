@@ -89,10 +89,10 @@ sel {A} o n s = elim o as (λ _. A) [ Option-none-con ↦ n | Option-some-con k 
 abbrev orElse : Option UInt64 → Option UInt64 → Option UInt64
 orElse a b = elim a as (λ _. Option UInt64) [ Option-none-con ↦ b | Option-some-con x ↦ Option-some-con x ]
 
-abbrev off8 : MemRegion → UInt64 → Option ℕ
+abbrev pub off8 : MemRegion → UInt64 → Option ℕ
 off8 r vaddr = MemRegion-offset_of r vaddr (UInt64-of_nat 8)
 
-abbrev rd8 : MemRegion → UInt64 → Option UInt64
+abbrev pub rd8 : MemRegion → UInt64 → Option UInt64
 rd8 r vaddr = sel (off8 r vaddr) Option-none-con (λ o. Option-some-con (read_u64_le r.data' o))
 
 load8-shape : (m : GuestMem) (vaddr : UInt64)

@@ -1,0 +1,320 @@
+-- The machine state: registers, pc, signed compute units, frames and the four regions.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from ml.Base.Data use Bool, false, true
+from ml.Base.Int use ℤ
+from ml.Init.Prelude use UInt64, inst_decidable_eq_bool
+from ml.Init.Data.Int.Basic use Int-dec_le, Int-sub
+from ml.Init.Data.SInt.Basic use Int64, Int64-dec_le, Int64-of_nat, Int64-sub, Int64-to_int
+from Binding.Alu use val, val-lt, sub64-val, Nat-mod_native
+from ml.Init.Prelude use UInt8-of_nat, Nat-mod
+from ml.Init.Data.UInt.BasicAux use UInt64-of_nat
+from Binding.Region use ite-true, ite-false, ble-false
+from ml.Base.Nat use Nat-mul, Nat-pow, Nat-sub, Nat-add
+use native.Nat as L
+from ml.Base.NatLaws use Nat-mul_native, Nat-pow_native, Nat-sub_native, ble_of_le
+from ml.Init.Prelude use Nat-dec_lt
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Logic use ◌≢◌
+from std.List use List, [], ◌∷◌
+from ml.Init.Prelude use Array, List-length
+from Binding.Regs use aget, aset, aget-nth, aset-list, nthw, wset, wlength-set, wnth-set-same, wnth-set-other
+from Binding.Word use val-of_nat-lt
+from ml.Init.Prelude use ByteArray
+from ml.Init.Data.ByteArray.Basic use ByteArray-get!
+from ml.Init.Data.UInt.BasicAux use UInt8-to_nat as u8v
+from ml.LeanSvmJit.Sbpf use read_u64_le, MemWidth-b8-con
+from ml.LeanSvmJit.SbpfSem use VmState-set_reg, MemRegion, MemRegion-mk, MemRegion-offset_of, VmState, write_bytes_le
+from ml.Init.Prelude use Array-size, Option-some-con, Option-none-con
+from ml.Base.NatLaws use Nat-add_native
+from Binding.Bytes use byte, bsize, get-nth
+from Binding.Load use u64-le
+from Binding.Store use sum8-congr, write8-size, write8-outside, write8-inside
+from std.Logic use ◌⊎◌, inl, inr
+from Binding.Region use off8, offset-some, offset-below, offset-over
+
+abbrev pub i64 : UInt64 → Int64
+i64 w = record { to_u_int64 = w }
+
+-- Lean's `decide (z ≤ 0)` on its integers.
+abbrev le0 : ℤ → Bool
+le0 z = (Int-dec_le z (ℤ.of_nat 0)).decide
+
+le0-zero : le0 (ℤ.of_nat 0) ≡ true
+le0-zero = refl
+
+le0-pos : (j : ℕ) → le0 (ℤ.of_nat (suc j)) ≡ false
+le0-pos j = refl
+
+le0-neg : (k : ℕ) → le0 (ℤ.neg_succ k) ≡ true
+le0-neg k = refl
+
+dec-cu : (w : UInt64) → (Int64-dec_le (i64 w) (Int64-of_nat 0)).decide ≡ le0 (Int64-to_int (i64 w))
+dec-cu w = go (le0 (Int64-to_int (i64 w)))
+  where
+    go : (b : Bool) → (inst_decidable_eq_bool b true).decide ≡ b
+    go false = refl
+    go true = refl
+
+lo-aux : (v M P : ℕ) → 2 * v < 2 ^ 64 → M ≡ v * 2 → P ≡ 2 ^ 64 → suc M ≤ P
+lo-aux v M P h e1 e2 = omega
+
+hi-aux : (v M P : ℕ) → 2 ^ 64 ≤ 2 * v → M ≡ v * 2 → P ≡ 2 ^ 64 → P < suc M
+hi-aux v M P h e1 e2 = omega
+
+-- Lean's `Int64.toInt` on a word below 2^63 is the word's value ...
+pub toint-lo : (w : UInt64) → 2 * val w < 2 ^ 64 → Int64-to_int (i64 w) ≡ ℤ.of_nat (val w)
+toint-lo w h = ite-true _ (Nat-dec_lt (Nat-mul 2 (val w)) (Nat-pow 2 64)) _ _
+    (ble_of_le {a = suc (Nat-mul 2 (val w))} {b = Nat-pow 2 64}
+        (lo-aux (val w) _ _ h (Nat-mul_native 2 (val w)) (Nat-pow_native 2 64)))
+
+-- v - P on Lean's integers, for P = Q + 1 with v ≤ Q, is -(Q - v) - 1.
+sub-neg : (v P Q : ℕ) → P ≡ suc Q → v ≤ Q → Int-sub (ℤ.of_nat v) (ℤ.of_nat P) ≡ ℤ.neg_succ (Q - v)
+sub-neg v P Q e h =
+    ap (λ p. Int-sub (ℤ.of_nat v) (ℤ.of_nat p)) e
+    ∙ ap (λ k. elim k as (λ _. ℤ) [ zero ↦ ℤ.of_nat (Nat-sub v (suc Q)) | suc y ↦ ℤ.neg_succ y ])
+        (Nat-sub_native (suc Q) v ∙ step v Q h)
+  where
+    step : (v Q : ℕ) → v ≤ Q → suc Q - v ≡ suc (Q - v)
+    step v Q h = omega
+
+-- ... and on a word at or above 2^63 it is value - 2^64, i.e. -(2^64 - 1 - value) - 1.
+pub toint-hi : (w : UInt64) → 2 ^ 64 ≤ 2 * val w → Int64-to_int (i64 w) ≡ ℤ.neg_succ (2 ^ 64 - 1 - val w)
+toint-hi w h =
+    ite-false _ (Nat-dec_lt (Nat-mul 2 (val w)) (Nat-pow 2 64)) _ _
+        (ble-false (suc (Nat-mul 2 (val w))) (Nat-pow 2 64) (hi-aux (val w) _ _ h (Nat-mul_native 2 (val w)) (Nat-pow_native 2 64)))
+    ∙ sub-neg (val w) (Nat-pow 2 64) (2 ^ 64 - 1) (Nat-pow_native 2 64) (le-pred (val w) (val-lt w))
+  where
+    le-pred : (v : ℕ) → v < 2 ^ 64 → v ≤ 2 ^ 64 - 1
+    le-pred v hv = omega
+
+-- The spec's out-of-compute test `cu ≤ 0`, on the signed 64-bit cu whose bits are w:
+-- (a) cu = 0: out of compute.
+pub cu-test-zero : (w : UInt64) → val w ≡ 0 → (Int64-dec_le (i64 w) (Int64-of_nat 0)).decide ≡ true
+cu-test-zero w e = dec-cu w ∙ ap le0 (toint-lo w (omega only (e)) ∙ ap ℤ.of_nat e)
+
+-- (b) cu < 0 (bits at or above 2^63): out of compute.
+pub cu-test-neg : (w : UInt64) → 2 ^ 64 ≤ 2 * val w → (Int64-dec_le (i64 w) (Int64-of_nat 0)).decide ≡ true
+cu-test-neg w h = dec-cu w ∙ ap le0 (toint-hi w h)
+
+-- (c) cu > 0 (bits in 1 .. 2^63 - 1): the instruction may run.
+pub cu-test-pos : (w : UInt64) → 0 < val w → 2 * val w < 2 ^ 64 → (Int64-dec_le (i64 w) (Int64-of_nat 0)).decide ≡ false
+cu-test-pos w h1 h2 = dec-cu w ∙ ap le0 (toint-lo w h2 ∙ ap ℤ.of_nat (pos-suc (val w) h1))
+  where
+    pos-suc : (v : ℕ) → 0 < v → v ≡ suc (v - 1)
+    pos-suc v h = omega
+
+-- Charging one unit: the spec's cu - 1 (Lean's wrapping Int64 subtraction) has bits w - 1 when cu > 0.
+pub cu-charge : (w : UInt64) → 0 < val w
+    → val (Int64-sub (i64 w) (Int64-of_nat 1)).to_u_int64 ≡ val w - 1
+cu-charge w h = sub64-val w (UInt64-of_nat 1) ∙ step (val w) h (val-lt w)
+  where
+    step : (v : ℕ) → 0 < v → v < 2 ^ 64 → (v + 2 ^ 64 - 1) % 2 ^ 64 ≡ v - 1
+    step v h1 h2 = omega
+
+-- The implementation's side, as a Rattle clause sees it: a list of naturals.
+-- `at L i` is entry i (0 past the end); `put L i x` replaces entry i (no change past the end).
+abbrev pub at : List ℕ → ℕ → ℕ
+at [] i = 0
+at (x ∷ xs) zero = x
+at (x ∷ xs) (suc i) = at xs i
+
+abbrev pub len : List ℕ → ℕ
+len [] = 0
+len (x ∷ xs) = suc (len xs)
+
+abbrev pub put : List ℕ → ℕ → ℕ → List ℕ
+put [] i y = []
+put (x ∷ xs) zero y = y ∷ xs
+put (x ∷ xs) (suc i) y = x ∷ put xs i y
+
+pub len-put : (L : List ℕ) (i y : ℕ) → len (put L i y) ≡ len L
+len-put [] i y = refl
+len-put (x ∷ xs) zero y = refl
+len-put (x ∷ xs) (suc i) y = ap suc (len-put xs i y)
+
+pub at-put-same : (L : List ℕ) (i y : ℕ) → i < len L → at (put L i y) i ≡ y
+at-put-same [] i y h = absurd omega
+at-put-same (x ∷ xs) zero y h = refl
+at-put-same (x ∷ xs) (suc i) y h = at-put-same xs i y omega
+
+pub at-put-other : (L : List ℕ) (i j y : ℕ) → j ≢ i → at (put L i y) j ≡ at L j
+at-put-other [] i j y h = refl
+at-put-other (x ∷ xs) zero zero y h = absurd (h refl)
+at-put-other (x ∷ xs) zero (suc j) y h = refl
+at-put-other (x ∷ xs) (suc i) zero y h = refl
+at-put-other (x ∷ xs) (suc i) (suc j) y h = at-put-other xs i j y (λ e. h (ap suc e))
+
+-- Equality of naturals is decidable.
+pub deq : (a b : ℕ) → Dec (a ≡ b)
+deq zero zero = yes refl
+deq zero (suc b) = no (λ e. absurd (omega only (e)))
+deq (suc a) zero = no (λ e. absurd (omega only (e)))
+deq (suc a) (suc b) = go (deq a b)
+  where
+    go : Dec (a ≡ b) → Dec (suc a ≡ suc b)
+    go (yes e) = yes (ap suc e)
+    go (no n) = no (λ e. n (omega only (e)))
+
+lt-rw : (a b c : ℕ) → a < b → b ≡ c → a < c
+lt-rw a b c h e = omega only (h, e)
+
+-- The register relation: the spec's 11 registers are, one for one, the implementation's 11 entries.
+abbrev pub RegRel : Array UInt64 → List ℕ → Type 0
+RegRel A L = (List-length A.to_list ≡ 11) × ((len L ≡ 11) × ((i : ℕ) → i < 11 → val (aget A i) ≡ at L i))
+
+-- Reading register i < 11 in the spec gives the implementation's entry i.
+pub reg-read : (A : Array UInt64) (L : List ℕ) → RegRel A L → (i : ℕ) → i < 11 → val (aget A i) ≡ at L i
+reg-read A L r i h = r.1.1 i h
+
+-- Writing x < 2^64 to register i < 11 on both sides keeps the relation.
+pub reg-write : (A : Array UInt64) (L : List ℕ) → RegRel A L → (i x : ℕ) → i < 11 → x < 2 ^ 64
+    → RegRel (aset A i (UInt64-of_nat x)) (put L i x)
+reg-write A L r i x hi hx =
+    ( ap List-length (aset-list A i (UInt64-of_nat x)) ∙ wlength-set A.to_list i (UInt64-of_nat x) ∙ r.0
+    , ( len-put L i x ∙ r.1.0
+      , λ j hj. pt j hj (deq j i) ) )
+  where
+    pt : (j : ℕ) → j < 11 → Dec (j ≡ i) → val (aget (aset A i (UInt64-of_nat x)) j) ≡ at (put L i x) j
+    pt j hj (yes e) =
+        aget-nth (aset A i (UInt64-of_nat x)) j
+        ∙ ap (λ l. nthw l j) (aset-list A i (UInt64-of_nat x))
+        ∙ ap (λ k. nthw (wset A.to_list i (UInt64-of_nat x)) k) e
+        ∙ wnth-set-same A.to_list i (UInt64-of_nat x) (lt-rw i 11 _ hi (sym r.0))
+        ∙ val-of_nat-lt x hx
+        ∙ sym (at-put-same L i x (lt-rw i 11 _ hi (sym r.1.0)))
+        ∙ ap (at (put L i x)) (sym e)
+    pt j hj (no n) =
+        aget-nth (aset A i (UInt64-of_nat x)) j
+        ∙ ap (λ l. nthw l j) (aset-list A i (UInt64-of_nat x))
+        ∙ wnth-set-other A.to_list i j (UInt64-of_nat x) n
+        ∙ sym (aget-nth A j)
+        ∙ r.1.1 j hj
+        ∙ sym (at-put-other L i j x n)
+
+-- A region model on the implementation's side: start address, bytes, writable.
+abbrev pub RegionM : Type 0
+RegionM = ℕ × (List ℕ × Bool)
+
+-- The region relation: same start, same writability, same size and the same byte at every index.
+abbrev pub RegionRel : MemRegion → RegionM → Type 0
+RegionRel r m = (val r.vaddr ≡ m.0) × ((r.writable ≡ m.1.1) × ((bsize r.data' ≡ len m.1.0) × ((k : ℕ) → byte r.data' k ≡ at m.1.0 k)))
+
+-- offsetOf for an 8-byte access, read off the implementation's region.
+pub rel-off-some : (r : MemRegion) (m : RegionM) → RegionRel r m → (vaddr : UInt64) → m.0 ≤ val vaddr
+    → (val vaddr - m.0) + 8 ≤ len m.1.0 → off8 r vaddr ≡ Option-some-con (val vaddr - m.0)
+rel-off-some r m rel vaddr h1 h2 =
+    offset-some r vaddr (UInt64-of_nat 8) (le-rw2 _ _ _ h1 rel.0) (fit _ _ _ _ _ h2 rel.0 rel.1.1.0)
+    ∙ ap (λ z. Option-some-con (val vaddr - z)) rel.0
+  where
+    le-rw2 : (a b c : ℕ) → b ≤ c → a ≡ b → a ≤ c
+    le-rw2 a b c h e = omega only (h, e)
+    fit : (v a b S N : ℕ) → (v - b) + 8 ≤ N → a ≡ b → S ≡ N → (v - a) + 8 ≤ S
+    fit v a b S N h e1 e2 = omega only (h, e1, e2)
+
+pub rel-off-below : (r : MemRegion) (m : RegionM) → RegionRel r m → (vaddr : UInt64) → val vaddr < m.0
+    → off8 r vaddr ≡ Option-none-con
+rel-off-below r m rel vaddr h = offset-below r vaddr (UInt64-of_nat 8) (lt-rw2 _ _ _ h rel.0)
+  where
+    lt-rw2 : (v a b : ℕ) → v < b → a ≡ b → v < a
+    lt-rw2 v a b h e = omega only (h, e)
+
+pub rel-off-over : (r : MemRegion) (m : RegionM) → RegionRel r m → (vaddr : UInt64) → m.0 ≤ val vaddr
+    → len m.1.0 < (val vaddr - m.0) + 8 → off8 r vaddr ≡ Option-none-con
+rel-off-over r m rel vaddr h1 h2 = offset-over r vaddr (UInt64-of_nat 8) (le-rw2 _ _ _ h1 rel.0) (over _ _ _ _ _ h2 rel.0 rel.1.1.0)
+  where
+    le-rw2 : (a b c : ℕ) → b ≤ c → a ≡ b → a ≤ c
+    le-rw2 a b c h e = omega only (h, e)
+    over : (v a b S N : ℕ) → N < (v - b) + 8 → a ≡ b → S ≡ N → S < (v - a) + 8
+    over v a b S N h e1 e2 = omega only (h, e1, e2)
+
+-- ldxdw's read from a related region: the word at offset o is the implementation's 8 bytes, little-endian.
+pub rel-load : (r : MemRegion) (m : RegionM) → RegionRel r m → (o : ℕ)
+    → val (read_u64_le r.data' o)
+      ≡ at m.1.0 o + at m.1.0 (o + 1) * 2 ^ 8 + at m.1.0 (o + 2) * 2 ^ 16 + at m.1.0 (o + 3) * 2 ^ 24
+        + (at m.1.0 (o + 4) + at m.1.0 (o + 5) * 2 ^ 8 + at m.1.0 (o + 6) * 2 ^ 16 + at m.1.0 (o + 7) * 2 ^ 24) * 2 ^ 32
+rel-load r m rel o =
+    u64-le r.data' o
+    ∙ sum8-congr _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+        (get-nth r.data' o ∙ rel.1.1.1 o)
+        (rb 1) (rb 2) (rb 3) (rb 4) (rb 5) (rb 6) (rb 7)
+  where
+    rb : (j : ℕ) → u8v (ByteArray-get! r.data' (Nat-add o j)) ≡ at m.1.0 (o + j)
+    rb j = get-nth r.data' (Nat-add o j) ∙ rel.1.1.1 (Nat-add o j) ∙ ap (at m.1.0) (Nat-add_native o j ∙ L.add_comm j o)
+
+-- a < b or b ≤ a.
+pub ltdec : (a b : ℕ) → (a < b) ⊎ (b ≤ a)
+ltdec a zero = inr omega
+ltdec zero (suc b) = inl omega
+ltdec (suc a) (suc b) = go (ltdec a b)
+  where
+    go : (a < b) ⊎ (b ≤ a) → (suc a < suc b) ⊎ (suc b ≤ suc a)
+    go (inl h) = inl omega
+    go (inr h) = inr omega
+
+split : (k off : ℕ) → off ≤ k → k ≡ off + (k - off)
+split k off h = omega
+
+le-eq : (a b c : ℕ) → a ≤ b → b ≡ c → a ≤ c
+le-eq a b c h e = omega only (h, e)
+
+-- stxdw's write to a related region, against any implementation byte list bs' that does what the
+-- spec's footprint says: same length, unchanged outside [off, off + 8), byte i of v at off + i.
+-- With all 8 bytes in range, the written spec region is related to bs'.
+pub rel-store : (r : MemRegion) (m : RegionM) → RegionRel r m → (off : ℕ) (v : UInt64) → off + 8 ≤ len m.1.0
+    → (bs' : List ℕ) → len bs' ≡ len m.1.0
+    → ((k : ℕ) → (k < off) ⊎ (off + 8 ≤ k) → at bs' k ≡ at m.1.0 k)
+    → ((i : ℕ) → i < 8 → at bs' (off + i) ≡ (val v / 2 ^ (8 * i)) % 2 ^ 8)
+    → RegionRel (MemRegion-mk r.vaddr (write_bytes_le r.data' off MemWidth-b8-con v) r.writable) (m.0, (bs', m.1.1))
+rel-store r m rel off v hb bs' hlen hout hin =
+    ( rel.0
+    , ( rel.1.0
+      , ( write8-size r.data' off v ∙ rel.1.1.0 ∙ sym hlen
+        , λ k. pt k (ltdec k off) (ltdec k (off + 8)) ) ) )
+  where
+    hb' : off + 8 ≤ bsize r.data'
+    hb' = le-eq (off + 8) _ _ hb (sym rel.1.1.0)
+    pt : (k : ℕ) → (k < off) ⊎ (off ≤ k) → (k < off + 8) ⊎ (off + 8 ≤ k)
+        → byte (write_bytes_le r.data' off MemWidth-b8-con v) k ≡ at bs' k
+    pt k (inl lo) c = write8-outside r.data' off v k (inl lo) ∙ rel.1.1.1 k ∙ sym (hout k (inl lo))
+    pt k (inr ge) (inr hi) = write8-outside r.data' off v k (inr hi) ∙ rel.1.1.1 k ∙ sym (hout k (inr hi))
+    pt k (inr ge) (inl lt) =
+        ap (byte (write_bytes_le r.data' off MemWidth-b8-con v)) (split k off ge)
+        ∙ write8-inside r.data' off v (k - off) (omega only (ge, lt)) hb'
+        ∙ sym (hin (k - off) (omega only (ge, lt)))
+        ∙ ap (at bs') (sym (split k off ge))
+
+-- The full state relation between a spec state and the implementation's model of it:
+-- 11 registers one for one; the same pc; the bits of the signed cu; no call frames (the spike's
+-- programs make no calls, and none of its instructions pushes one); and the four regions related.
+abbrev pub StateRel : VmState → List ℕ → ℕ → ℕ → RegionM → RegionM → RegionM → RegionM → Type 0
+StateRel s regs pc cu ro st hp inp =
+    RegRel s.regs regs × ((s.pc ≡ pc) × ((val s.cu.to_u_int64 ≡ cu) × ((Array-size s.frames ≡ 0)
+    × (RegionRel s.mem.rodata ro × (RegionRel s.mem.stack st × (RegionRel s.mem.heap hp × RegionRel s.mem.input inp))))))
+
+-- Register numbers below 2^8 survive the spec's UInt8 round trip.
+u8-idx : (i : ℕ) → i < 2 ^ 8 → u8v (UInt8-of_nat i) ≡ i
+u8-idx i h = Nat-mod_native i (Nat-pow 2 8) ∙ ap (λ m. i % m) (Nat-pow_native 2 8) ∙ L.mod-eq_of_lt h
+
+-- Writing x < 2^64 to register i < 11 (the spec's `setReg`) keeps the state relation, with entry i replaced.
+pub state-set-reg : (s : VmState) (regs : List ℕ) (pc cu : ℕ) (ro st hp inp : RegionM)
+    → StateRel s regs pc cu ro st hp inp → (i x : ℕ) → i < 11 → x < 2 ^ 64
+    → StateRel (VmState-set_reg s (UInt8-of_nat i) (UInt64-of_nat x)) (put regs i x) pc cu ro st hp inp
+state-set-reg s regs pc cu ro st hp inp R i x hi hx =
+    ( subst (λ k. RegRel (aset s.regs k (UInt64-of_nat x)) (put regs i x)) (sym (u8-idx i (omega only (hi))))
+         (reg-write s.regs regs R.0 i x hi hx)
+    , R.1 )
+
+-- Charging one unit while cu > 0 keeps the state relation, with the cu bits one lower.
+pub state-charge : (s : VmState) (regs : List ℕ) (pc cu : ℕ) (ro st hp inp : RegionM)
+    → StateRel s regs pc cu ro st hp inp → 0 < cu
+    → StateRel (record { regs = s.regs; pc = s.pc; cu = Int64-sub s.cu (Int64-of_nat 1); frames = s.frames; mem = s.mem })
+        regs pc (cu - 1) ro st hp inp
+state-charge s regs pc cu ro st hp inp R h =
+    ( R.0
+    , ( R.1.0
+      , ( cu-charge s.cu.to_u_int64 (lt-eq0 _ _ h R.1.1.0) ∙ ap (λ z. z - 1) R.1.1.0
+        , R.1.1.1 ) ) )
+  where
+    lt-eq0 : (a b : ℕ) → 0 < b → a ≡ b → 0 < a
+    lt-eq0 a b h e = omega only (h, e)

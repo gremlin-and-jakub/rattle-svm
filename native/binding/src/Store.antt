@@ -127,7 +127,7 @@ bytes-sum : (n : ℕ) → n < 2 ^ 64
 bytes-sum n h = lin8 _ _ _ _ _ _ _ _ (n / 2 ^ 64) _ _ _ _ _ _ _ _
     (peel n 0) (peel n 8) (peel n 16) (peel n 24) (peel n 32) (peel n 40) (peel n 48) (peel n 56) (L.div-eq_of_lt h)
 
-sum8-congr : (a0 a1 a2 a3 a4 a5 a6 a7 c0 c1 c2 c3 c4 c5 c6 c7 : ℕ)
+pub sum8-congr : (a0 a1 a2 a3 a4 a5 a6 a7 c0 c1 c2 c3 c4 c5 c6 c7 : ℕ)
     → a0 ≡ c0 → a1 ≡ c1 → a2 ≡ c2 → a3 ≡ c3 → a4 ≡ c4 → a5 ≡ c5 → a6 ≡ c6 → a7 ≡ c7
     → a0 + a1 * 2 ^ 8 + a2 * 2 ^ 16 + a3 * 2 ^ 24 + (a4 + a5 * 2 ^ 8 + a6 * 2 ^ 16 + a7 * 2 ^ 24) * 2 ^ 32
       ≡ c0 + c1 * 2 ^ 8 + c2 * 2 ^ 16 + c3 * 2 ^ 24 + (c4 + c5 * 2 ^ 8 + c6 * 2 ^ 16 + c7 * 2 ^ 24) * 2 ^ 32

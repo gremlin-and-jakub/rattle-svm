@@ -12,7 +12,7 @@ check from clean, with `vendor/rattle` at its pin and AnTT's release build:
 
 These are AnTT binding results. [P0-03](../../board/README.md) requires a real Rattle function with a contract referring to these definitions. Verify the bootstrap status on the build rig. Keep allowed and reached axioms separate.
 
-## What is proved (Rattle 3237c14; `antt check --no-cache src`: 125 of 125, about 1.2 s)
+## What is proved (Rattle 3237c14; `antt check --no-cache src`: 178 of 178, about 1.3 s)
 
 | Lemma | Plain language | Axioms it rests on |
 |---|---|---|
@@ -28,6 +28,11 @@ These are AnTT binding results. [P0-03](../../board/README.md) requires a real R
 | `val-of_nat`, `val-of_nat-lt`, `of_nat-val` (Word) | Lean's `UInt64.ofNat n` stands for `n % 2^64`; it keeps any value below 2^64; every `UInt64` is `ofNat` of its value | lem |
 | `Nat-lor_native`, `Nat-land_native` (Bits) | Lean's `|||` and `&&&` on naturals, translated, are native `bit_or` and `bit_and`, for all n, m | lem |
 | `u64-le` (Load) | the spec's `readU64LE b i` (ldxdw's read) is the sum of b[i+j]·2^(8j), j = 0..7, for any byte array and index | lem |
+| `StateRel` (State) | the state relation: 11 registers one for one, same pc, bits of the signed cu, no call frames, four regions related (start, writable, size, every byte) | definition |
+| `reg-read`, `reg-write`, `state-set-reg` (State) | reading register i < 11 gives the implementation's entry; writing x < 2^64 keeps the relation | lem |
+| `cu-test-zero/neg/pos`, `cu-charge`, `state-charge` (State) | the spec's `cu ≤ 0` test is true for cu = 0 and cu < 0 and false for cu > 0 (on the two's-complement bits); charging 1 when cu > 0 lowers the bits by 1 and keeps the relation | lem |
+| `toint-lo`, `toint-hi` (State) | Lean's `Int64.toInt` is the value below 2^63 and value - 2^64 at or above | lem |
+| `rel-off-some/below/over`, `rel-load`, `rel-store` (State) | offsetOf, ldxdw's read and stxdw's write through the region relation, against the implementation's byte list | lem |
 | `offset-some`, `offset-below`, `offset-over` (Region) | the spec's `offsetOf r vaddr len`: some (vaddr - base) when base ≤ vaddr and it fits; none below the start; none past the end | lem |
 | `load8-stack/input/heap/rodata/none` (Region) | ldxdw's load takes the first region of stack, input, heap, rodata whose offsetOf succeeds, and fails if none does | lem |
 | `store8-stack/input/heap`, `store8-*-ro`, `store8-none` (Region) | stxdw's store: the first of stack, input, heap containing the span decides; writable → written there; read-only → fails at once (no fall-through); none (incl. rodata-only) → fails | lem |

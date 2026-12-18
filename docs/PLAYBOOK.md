@@ -67,3 +67,14 @@ If an entry turns into a procedure with steps, make it a skill under `.claude/sk
 - `in` is a keyword. Do not name a helper `in`.
 - A translated `<` proof (`El (Nat-Leᵖ …)`) converts to native with `Binding.Alu.le_native`, and back with `Nat-le_of_ble-eq_true … (ble_of_le …)`.
 - The translated `Nat-dec_lt` dispatch in `get!`/`set!` is handled with the `go (Nat-ble …) (…).reflects_decide.out refl` pattern, the same as `le_native`.
+
+## The state relation (P0-04)
+
+- The translated spec has its own `ℤ` (`ml.Base.Int`: `of_nat`/`neg_succ`), separate from std's `ℤ` (`pos`/`negsuc`) that Rattle clauses use for signed integers. For CU the relation is kept at the bit level (spec `cu.toUInt64` against the two's complement of the implementation's value), so no general integer bridge was needed. `le0-*` shows that Lean's `decide (z ≤ 0)` is definitional per constructor.
+- std `List`'s `length` returns std's ℕ, not the native ℕ that clauses use for `u64`. `Binding.State` defines native `len`, `at` and `put`. Check Rattle's own list helpers before linking them in P0-05.
+- `std.Nat.ℕ_discrete` is for std's ℕ. `Binding.State.deq` and `ltdec` decide equality and order on the native ℕ.
+- The kernel's conversion check can blow up on a closed `Nat-pow 2 64` inside a spec term (`toint-hi` hit the step limit). Prove the step over a symbolic `P ≡ suc Q` (`sub-neg`), then instantiate it with `Nat-pow_native`.
+- `omega` also unfolds translated terms such as `Nat-pow 2 64` and `Nat-mul`. Give it variables plus equations (`lo-aux`, `le-rw`, `lt-rw`).
+- Items in one `where` block cannot see each other. Lift shared helpers to the top level.
+- `rw` takes a list of equations. To transport along a chosen motive, use `std.Path.subst P e x`.
+- A pointwise relation on byte arrays (size plus every `get!`) is enough, because the spec only uses `get!`, `set!` and `size`. It needs no extensionality for `ByteArray`.

@@ -1,0 +1,102 @@
+-- The register file of the specification (an `Array UInt64`) as a list: reads, writes and size.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from ml.Init.Data.UInt.BasicAux use UInt64-to_nat
+from ml.Init.Prelude use List, List-cons-con, List-nil-con, List-length, List-set, UInt64, UInt64-coded
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Logic use ◌≢◌
+from ml.Init.Prelude use Array, Array-get_internal, Array-get!internal, Nat-dec_lt, Bool-Reflectsᵖ, Nat-Leᵖ, inst_inhabited_u_int64, inst_lt_nat
+from ml.Init.Data.Array.Set use Array-set, Array-set!
+from ml.Base.Notation use ◌<◌ as lean-lt
+from ml.Base.Data use Bool, false, true
+from ml.Base.Explicit use El
+from ml.Base.Nat use Nat-ble
+from ml.Base.NatLaws use lt_of_not_ble, ble_of_le
+from ml.Init.Prelude use Nat-le_of_ble-eq_true
+from Binding.Alu use le_native
+
+L-le-of-lt-suc : {n k : ℕ} → n < suc k → n ≤ k
+L-le-of-lt-suc h = omega
+
+-- The k-th byte of a list as a natural, 0 past the end.
+abbrev pub nthw : List UInt64 → ℕ → ℕ
+nthw List-nil-con k = 0
+nthw (List-cons-con a l) zero = UInt64-to_nat a
+nthw (List-cons-con a l) (suc k) = nthw l k
+
+abbrev pub wset : List UInt64 → ℕ → UInt64 → List UInt64
+wset l n v = List-set ⦃cα = UInt64-coded⦄ l n v
+
+-- Setting a byte keeps the length.
+pub wlength-set : (l : List UInt64) (n : ℕ) (v : UInt64) → List-length (wset l n v) ≡ List-length l
+wlength-set List-nil-con n v = refl
+wlength-set (List-cons-con a l) zero v = refl
+wlength-set (List-cons-con a l) (suc n) v = ap suc (wlength-set l n v)
+
+-- Setting byte n, in range, makes byte n the new value.
+pub wnth-set-same : (l : List UInt64) (n : ℕ) (v : UInt64) → n < List-length l → nthw (wset l n v) n ≡ UInt64-to_nat v
+wnth-set-same List-nil-con n v h = absurd omega
+wnth-set-same (List-cons-con a l) zero v h = refl
+wnth-set-same (List-cons-con a l) (suc n) v h = wnth-set-same l n v omega
+
+-- Setting byte n leaves every other byte as it was.
+pub wnth-set-other : (l : List UInt64) (n j : ℕ) (v : UInt64) → j ≢ n → nthw (wset l n v) j ≡ nthw l j
+wnth-set-other List-nil-con n j v h = refl
+wnth-set-other (List-cons-con a l) zero zero v h = absurd (h refl)
+wnth-set-other (List-cons-con a l) zero (suc j) v h = refl
+wnth-set-other (List-cons-con a l) (suc n) zero v h = refl
+wnth-set-other (List-cons-con a l) (suc n) (suc j) v h = wnth-set-other l n j v (λ e. h (ap suc e))
+
+-- Setting a byte past the end changes nothing.
+pub wset-oob : (l : List UInt64) (n : ℕ) (v : UInt64) → List-length l ≤ n → wset l n v ≡ l
+wset-oob List-nil-con n v h = refl
+wset-oob (List-cons-con a l) zero v h = absurd omega
+wset-oob (List-cons-con a l) (suc n) v h = ap (List-cons-con a) (wset-oob l n v omega)
+
+
+-- Past the end, `nthw` reads 0.
+pub wnth-oob : (l : List UInt64) (k : ℕ) → List-length l ≤ k → nthw l k ≡ 0
+wnth-oob List-nil-con k h = refl
+wnth-oob (List-cons-con a l) zero h = absurd omega
+wnth-oob (List-cons-con a l) (suc k) h = wnth-oob l k omega
+
+wget-internal : (l : List UInt64) (k : ℕ) (h : lean-lt ⦃i = inst_lt_nat⦄ k (List-length l))
+    → UInt64-to_nat (Array-get_internal ⦃cα = UInt64-coded⦄ (record { to_list = l }) k h) ≡ nthw l k
+wget-internal List-nil-con k h = absurd (omega only (le_native (suc k) 0 h.out))
+wget-internal (List-cons-con a l) zero h = refl
+wget-internal (List-cons-con a l) (suc k) h = wget-internal l k (record { out = (Nat-le_of_ble-eq_true (suc k) (List-length l) (ble_of_le {a = suc k} {b = List-length l} (omega only (le_native (suc (suc k)) (List-length (List-cons-con a l)) h.out)))).out })
+
+
+abbrev pub aget : Array UInt64 → ℕ → UInt64
+aget a k = Array-get!internal ⦃cα = UInt64-coded⦄ ⦃i1 = inst_inhabited_u_int64⦄ a k
+
+abbrev pub aset : Array UInt64 → ℕ → UInt64 → Array UInt64
+aset a k v = Array-set! ⦃cα = UInt64-coded⦄ a k v
+
+-- The spec's `regs[k]!` is `nthw` of the register list, in range or not (Lean's default word is 0).
+pub aget-nth : (a : Array UInt64) (k : ℕ) → UInt64-to_nat (aget a k) ≡ nthw a.to_list k
+aget-nth a k = go (Nat-ble (suc k) (List-length l)) (Nat-dec_lt k (List-length l)).reflects_decide.out refl
+  where
+    l : List UInt64
+    l = a.to_list
+    go : (d : Bool) (r : El (Bool-Reflectsᵖ d (Nat-Leᵖ (suc k) (List-length l)))) → Nat-ble (suc k) (List-length l) ≡ d
+        → UInt64-to_nat ((elim d as (λ t. El (Bool-Reflectsᵖ t (Nat-Leᵖ (suc k) (List-length l))) → UInt64)
+            [ false ↦ λ _. inst_inhabited_u_int64.default
+            | true ↦ λ a1. Array-get_internal ⦃cα = UInt64-coded⦄ a k (record { out = a1 }) ]) r)
+          ≡ nthw l k
+    go false r e = sym (wnth-oob l k (L-le-of-lt-suc (lt_of_not_ble (suc k) (List-length l) e)))
+    go true r e = wget-internal l k (record { out = r })
+
+-- The spec's `regs.set! k v` is `wset` on the register list.
+pub aset-list : (a : Array UInt64) (k : ℕ) (v : UInt64) → (aset a k v).to_list ≡ wset a.to_list k v
+aset-list a k v = go (Nat-ble (suc k) (List-length l)) (Nat-dec_lt k (List-length l)).reflects_decide.out refl
+  where
+    l : List UInt64
+    l = a.to_list
+    go : (d : Bool) (r : El (Bool-Reflectsᵖ d (Nat-Leᵖ (suc k) (List-length l)))) → Nat-ble (suc k) (List-length l) ≡ d
+        → ((elim d as (λ t. El (Bool-Reflectsᵖ t (Nat-Leᵖ (suc k) (List-length l))) → Array UInt64)
+            [ false ↦ λ _. a
+            | true ↦ λ a1. Array-set ⦃cα = UInt64-coded⦄ a k v (record { out = a1 }) ]) r).to_list
+          ≡ wset l k v
+    go false r e = sym (wset-oob l k v (L-le-of-lt-suc (lt_of_not_ble (suc k) (List-length l) e)))
+    go true r e = refl
