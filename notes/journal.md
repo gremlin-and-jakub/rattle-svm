@@ -90,3 +90,24 @@ untouched tree passed (141 s).
 
 Left behind: shared lemmas in `Binding.{Bits,Load,Bytes,Store,Region,Regs,State}` and two playbook
 sections (byte-level proofs, the state relation).
+
+## 2026-12-19, rig session: P0-05
+
+Integrated the coordination PR #3 (rebased one unpushed commit; nothing running), installed the
+reviewed watcher (user crontab is denied on this host, so the single session task polls; ACK in
+notes/signals.md). Then P0-05: a pure implementation model (`Binding.Model`), per-form step lemmas
+against the copied spec step body, first-fit load/store with the exact 8-byte footprint, and the full
+one-step theorem `OneStep.step-ok` with the spec's cu and overrun precedence. The decoder layer copies
+`decode_at` with the raw word as a parameter; each of the 15 accepted opcodes computes by refl, and a
+table-driven model decoder needs one inversion lemma (`Decode.dec-ok`). Took both review comments on
+#2: controls for exit with a saved frame (the spec continues; a recorded gap outside the relation)
+and an in-range missing slot (uncharged invalidCallTarget; excluded by Encodes). Submitted P0-05 at
+`d1ed369`.
+
+Failures: `refl` through `offsetOf` hit the step limit; `orElse` over `sel` is not a nested match; `∙`
+would not join two expensive definitionally equal ends; `where` siblings again; two negative controls
+named a lemma that spells the model out explicitly instead of the consumer (fixed in the tool).
+
+Left behind: `tools/copy-body.py`, `tools/negative-controls.py`, `native/binding/COVERAGE.md`, shared
+lemmas (`Mem`, `Wr8`, `Jcc`, `Ints`, `Load.u16-le`), and the playbook section "Stepping the translated
+spec (P0-05)".

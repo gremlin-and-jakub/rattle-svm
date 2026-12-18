@@ -6,7 +6,7 @@ The agent updates this at the end of every session. Keep it short and current. A
 |---|---|
 | Last updated | 2026-12-19 (rig session) |
 | Phase | 0 |
-| Current step | Phase 0: P0-01 to P0-04 submitted (pending review); P0-05 (one-step equivalence) next |
+| Current step | Phase 0: P0-01 to P0-05 submitted (pending review); P0-06 (lift the step to a run) next |
 | Ticket in hand | phase0-feasibility |
 | Active Rattle commit | `3237c1496bb7566637d2bacf51c67d8c984d4e56` (see `PINS`) |
 | Rattle on build rig | yes: bootstrapped from scratch at the pin (stages 4 = 5), about 101 min; exit code not captured (unknown). Smoke test, exprc and x86 model pass |
@@ -42,6 +42,12 @@ phase suite                  pass / total                   reference
 ```
 
 ## Done so far
+
+- 2026-12-19, P0-05: one-step equivalence (tested `d1ed369`). `OneStep.step-ok` (decoded execution:
+  14 forms, cu/overrun precedence, access violations) and `Decode.dec-ok` (decodeAt v3 on the 15
+  accepted opcodes against the model's table decoder). 377 of 377 from clean, 1.5 s; no ac, eps only
+  via the spec; 12 of 12 negative controls refused; clean svm build 127 s.
+  [COVERAGE](../native/binding/COVERAGE.md). Review controls for saved-frame exit and missing slots.
 
 - 2026-12-19, P0-03: the first Rattle contract against the translated spec. `native/svm`
   (outside Bazel module mounting `ml` and `Binding`): `#[total] add64`, contract over the translated
@@ -88,16 +94,13 @@ phase suite                  pass / total                   reference
 
 ## Next
 
-1. P0-05, one-step equivalence over the 14 encodings. Available from P0-04 (`native/binding`, see its
-   README table): `State.StateRel` and `state-set-reg`, `state-charge`, `cu-test-*`; `Region`
-   `load8-*`, `store8-*`, `*-oob`, `stack-store-*`; `State.rel-load`, `rel-store`, `rel-off-*`;
-   `Word.add64-word`, `Alu.sub64-*`, `mov64-some`. Still open for P0-05: decoding (`step_insn`'s
-   instruction fetch and the 14 primary encodings), jumps (`ja`, `jeq`, `jne`: pc arithmetic and
-   `eval_jcc64` eq/ne), `exit` with no frames, and linking the Rattle implementation's clause view
-   (Rattle's list functions, `i64` as std ℤ) to `len`/`at`/`put` and the cu bits.
-2. Then P0-06 (run, fuel stability, a binary with a verdict and I/O claim).
-3. Feasibility clock: the bootstrap finished 2026-12-19 (about 00:06 rig time, 2026-12-18 20:06 UTC).
-   About three working days of spike effort from then; then the report regardless.
+1. P0-06, lift `step-ok` to a run: iterate over `runFuel` with fuel ≥ toNat(cu) + 1 and fuel
+   stability (notes/spike-theorem.md); preserve zero frames from an empty start; bind final
+   observations. Open from P0-05: derive `Encodes` from `verifyProgram v3` (admission, static
+   checks: r10 writes, jump bounds), and a Rattle implementation of `Model.mstep`/`mdecode` with
+   contracts against the model, then a binary with a verdict.
+2. Feasibility clock: the bootstrap finished 2026-12-18 20:06 UTC. About three working days of
+   spike effort from then; then the report regardless.
 
 ## For the owner
 

@@ -78,3 +78,15 @@ If an entry turns into a procedure with steps, make it a skill under `.claude/sk
 - Items in one `where` block cannot see each other. Lift shared helpers to the top level.
 - `rw` takes a list of equations. To transport along a chosen motive, use `std.Path.subst P e x`.
 - A pointwise relation on byte arrays (size plus every `get!`) is enough, because the spec only uses `get!`, `set!` and `size`. It needs no extensionality for `ByteArray`.
+
+## Stepping the translated spec (P0-05)
+
+- A spec function that looks a value up and then branches on it (`stepInsn` on `insns[pc]`, `decodeAt` on the raw word at pc) is too deep to `rw`. Copy its body with the lookup as a parameter. `tools/copy-body.py` does this and writes the imports. Then `f args ≡ f-body args (lookup)` is `refl`, `ap` rewrites the lookup, and the copy computes on a chosen value. Each form's result after the cu and pc tests, and each opcode of the 145-way decoder chain, closed by `refl` in well under a second.
+- When `refl` exceeds the 200000-step limit (the spec's `offsetOf` carries proof terms), go through a smaller shape lemma (`Region.load8-shape`) and a statement over abstract `Option` values. Do not compute through `off8`.
+- `orElse (sel x …) rest` is not definitionally a nested `elim` (that would need a commuting conversion). Define helpers in exactly the spec's shape (`MemStep.lg`, `sg`).
+- For first-fit choices, rewrite each test into a Boolean (`Mem.fits-off`: `off8 r a ≡ ifb (fits m a) (some …) none`). Prove one lemma over free Booleans by pattern matching (`ldx-gen`, `stx-gen`), then instantiate it with the real tests. Pass the facts a leaf needs as `f ≡ true → …` hypotheses (`fits-bound`).
+- `∙` matches the ends syntactically enough that two definitionally equal but expensive ends may not join. Insert a named `refl` or shape lemma between them.
+- A `where` helper cannot call the enclosing function. Pass the recursive call in as an argument (`pick-ok`'s `rec`).
+- A table-driven model decoder (`Model.tbl`, `pick`) needs one inversion lemma by induction on the table (`Decode.pick-ok`), instead of a 15-deep case chain.
+- Negative controls must name the declaration that actually consumes the changed definition. A lemma whose statement spells out the model (`ldx-gen`) does not see a change to `mload`; the `-ok` theorem that instantiates it does. `tools/negative-controls.py` reports what was refused when it was not the expected one.
+- `eps` enters only through the spec: `step_insn`, `eval_jcc64` and `decode_at` reach it themselves. Audit with `antt print --standalone FILE NAME | grep axiom` per public declaration, and check the spec definition too before attributing it.

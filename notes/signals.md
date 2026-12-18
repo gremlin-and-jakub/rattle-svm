@@ -30,3 +30,16 @@ for the relay are appended here and pushed, newest last, using the issue's first
   from clean.
 - Next: the implementation model step and per-form theorems (decoded execution), then raw-byte
   decoding of the 14 encodings, keeping invalid fetch, signed CU and failure behaviour exact.
+
+[WORKER] CHECKPOINT | P0-05 | d1ed369
+- Evidence: board/submissions/P0-05.json; map in native/binding/COVERAGE.md. OneStep.step-ok (14
+  forms, cu and overrun precedence, access violations) and Decode.dec-ok (decodeAt v3 on the 15
+  accepted opcodes). 377 of 377 from clean; no ac; eps only via the spec's step_insn, eval_jcc64 and
+  decode_at; 12 of 12 negative controls refused; clean svm build status 0.
+- Review 7854862837: exit-frame-cont (exit with a saved frame continues) is a control; it is a recorded
+  gap outside StateRel (rel-no-frames), unreachable from empty frames. Review 7855012797: invalid-slot
+  (uncharged invalid_call_target) is ruled out by Encodes (encodes-some); Encodes is the one shared
+  program relation; deriving it from verifyProgram is open.
+- Watcher: manual polls succeed; scheduled cron unavailable (crontab denied); session fallback in use.
+- Limit: one step; Encodes is a premise; no Rattle implementation of the model yet.
+- Next: P0-06, lift step-ok to runFuel with fuel stability.
