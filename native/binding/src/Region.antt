@@ -1,0 +1,267 @@
+-- The specification's memory regions: offsetOf, the load order and the store's failures.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌, ◌^◌
+from ml.Base.Data use Bool, false, true
+from ml.Base.Prop use El, Ω
+from ml.Base.Nat use Nat-add, Nat-ble
+from ml.Base.NatLaws use Nat-add_native, le_of_ble, ble_of_le
+from ml.Init.Prelude use Decidable, Bool-Reflectsᵖ, ite, Option, Option-some-con, Option-none-con, UInt64, ByteArray-size
+from ml.Init.Data.UInt.BasicAux use UInt64-to_nat
+from ml.Init.Data.UInt.Basic use UInt64-sub, UInt64-dec_le
+from ml.Init.Prelude use Nat-dec_le
+from ml.LeanSvmJit.SbpfSem use MemRegion, MemRegion-mk, MemRegion-offset_of, GuestMem, GuestMem-load, GuestMem-store, write_bytes_le
+from ml.LeanSvmJit.Sbpf use MemWidth-b8-con, read_u64_le
+from ml.Init.Data.UInt.BasicAux use UInt64-of_nat
+from ml.Base.Explicit use Eqᵖ
+from ml.Init.Prelude use inst_decidable_eq_bool
+from Binding.Alu use val, val-lt, sub64-val
+from Binding.Bytes use bsize
+from Binding.Store use write8-size, store-load
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+use native.Nat as L
+
+-- A translated `ite` takes its branch from the decision procedure's Boolean.
+ite-dec : {A : Type 0} (c : Ω) (h : Decidable c) (t e : A)
+    → ite c ⦃h = h⦄ t e ≡ (elim h.decide as (λ _. A) [ false ↦ e | true ↦ t ])
+ite-dec {A} c h t e = go h.decide h.reflects_decide.out
+  where
+    go : (d : Bool) (r : El (Bool-Reflectsᵖ d c))
+        → (elim d as (λ t1. El (Bool-Reflectsᵖ t1 c) → A) [ false ↦ λ _. e | true ↦ λ _. t ]) r
+          ≡ (elim d as (λ _. A) [ false ↦ e | true ↦ t ])
+    go false r = refl
+    go true r = refl
+
+pub ite-true : {A : Type 0} (c : Ω) (h : Decidable c) (t e : A) → h.decide ≡ true → ite c ⦃h = h⦄ t e ≡ t
+ite-true {A} c h t e p = ite-dec c h t e ∙ ap (λ d. elim d as (λ _. A) [ false ↦ e | true ↦ t ]) p
+
+pub ite-false : {A : Type 0} (c : Ω) (h : Decidable c) (t e : A) → h.decide ≡ false → ite c ⦃h = h⦄ t e ≡ e
+ite-false {A} c h t e p = ite-dec c h t e ∙ ap (λ d. elim d as (λ _. A) [ false ↦ e | true ↦ t ]) p
+
+-- Lean's `Nat.ble a b` is false exactly when b < a.
+pub ble-false : (a b : ℕ) → b < a → Nat-ble a b ≡ false
+ble-false a b h = go (Nat-ble a b) refl
+  where
+    go : (d : Bool) → Nat-ble a b ≡ d → Nat-ble a b ≡ false
+    go false e = e
+    go true e = absurd (omega only (h, le_of_ble a b e))
+
+-- The offset offsetOf computes: Lean's wrapping vaddr - base, which is the plain difference when base ≤ vaddr.
+sub-off : (r : MemRegion) (vaddr : UInt64) → val r.vaddr ≤ val vaddr
+    → UInt64-to_nat (UInt64-sub vaddr r.vaddr) ≡ val vaddr - val r.vaddr
+sub-off r vaddr h = sub64-val vaddr r.vaddr ∙ step (val vaddr) (val r.vaddr) h (val-lt vaddr)
+  where
+    step : (a b : ℕ) → b ≤ a → a < 2 ^ 64 → (a + 2 ^ 64 - b) % 2 ^ 64 ≡ a - b
+    step a b h1 h2 = omega
+
+-- offsetOf r vaddr len, in plain terms. Below, `base` is r's start address and `size` its byte count.
+
+-- (a) An access at or above the start that fits gives the offset vaddr - base.
+pub offset-some : (r : MemRegion) (vaddr len : UInt64) → val r.vaddr ≤ val vaddr
+    → (val vaddr - val r.vaddr) + val len ≤ bsize r.data'
+    → MemRegion-offset_of r vaddr len ≡ Option-some-con (val vaddr - val r.vaddr)
+offset-some r vaddr len h1 h2 =
+    let S1 = UInt64-to_nat (UInt64-sub vaddr r.vaddr) in
+    ite-true _ (UInt64-dec_le r.vaddr vaddr) _ _ (ble_of_le h1)
+    ∙ ite-true _ (Nat-dec_le (Nat-add S1 (val len)) (ByteArray-size r.data')) _ _
+        (ble_of_le {a = Nat-add S1 (val len)} {b = ByteArray-size r.data'} (omega only (Nat-add_native S1 (val len), sub-off r vaddr h1, h2)))
+    ∙ ap Option-some-con (sub-off r vaddr h1)
+
+-- (b) An access below the start fails.
+pub offset-below : (r : MemRegion) (vaddr len : UInt64) → val vaddr < val r.vaddr
+    → MemRegion-offset_of r vaddr len ≡ Option-none-con
+offset-below r vaddr len h = ite-false _ (UInt64-dec_le r.vaddr vaddr) _ _ (ble-false (val r.vaddr) (val vaddr) h)
+
+-- (c) An access at or above the start that runs past the end fails.
+pub offset-over : (r : MemRegion) (vaddr len : UInt64) → val r.vaddr ≤ val vaddr
+    → bsize r.data' < (val vaddr - val r.vaddr) + val len
+    → MemRegion-offset_of r vaddr len ≡ Option-none-con
+offset-over r vaddr len h1 h2 =
+    let S1 = UInt64-to_nat (UInt64-sub vaddr r.vaddr) in
+    ite-true _ (UInt64-dec_le r.vaddr vaddr) _ _ (ble_of_le h1)
+    ∙ ite-false _ (Nat-dec_le (Nat-add S1 (val len)) (ByteArray-size r.data')) _ _
+        (ble-false (Nat-add S1 (val len)) (ByteArray-size r.data') (omega only (Nat-add_native S1 (val len), sub-off r vaddr h1, h2)))
+
+-- Load and store at width 8, restated with small named pieces (each equation below is `refl`).
+
+abbrev sel : {A : Type 0} → Option ℕ → A → (ℕ → A) → A
+sel {A} o n s = elim o as (λ _. A) [ Option-none-con ↦ n | Option-some-con k ↦ s k ]
+
+abbrev orElse : Option UInt64 → Option UInt64 → Option UInt64
+orElse a b = elim a as (λ _. Option UInt64) [ Option-none-con ↦ b | Option-some-con x ↦ Option-some-con x ]
+
+abbrev off8 : MemRegion → UInt64 → Option ℕ
+off8 r vaddr = MemRegion-offset_of r vaddr (UInt64-of_nat 8)
+
+abbrev rd8 : MemRegion → UInt64 → Option UInt64
+rd8 r vaddr = sel (off8 r vaddr) Option-none-con (λ o. Option-some-con (read_u64_le r.data' o))
+
+load8-shape : (m : GuestMem) (vaddr : UInt64)
+    → GuestMem-load m MemWidth-b8-con vaddr ≡ orElse (rd8 m.stack vaddr) (orElse (rd8 m.input vaddr) (orElse (rd8 m.heap vaddr) (rd8 m.rodata vaddr)))
+load8-shape m vaddr = refl
+
+abbrev wbr : Bool → GuestMem → Option GuestMem
+wbr w m' = ite (Eqᵖ Bool w true) ⦃h = inst_decidable_eq_bool w true⦄ (Option-some-con m') Option-none-con
+
+-- The memory after an 8-byte store of v at offset o of the stack, input or heap region.
+abbrev pub set-stack : GuestMem → ℕ → UInt64 → GuestMem
+set-stack m o v = record { rodata = m.rodata; stack = MemRegion-mk m.stack.vaddr (write_bytes_le m.stack.data' o MemWidth-b8-con v) m.stack.writable; heap = m.heap; input = m.input }
+
+abbrev pub set-input : GuestMem → ℕ → UInt64 → GuestMem
+set-input m o v = record { rodata = m.rodata; stack = m.stack; heap = m.heap; input = MemRegion-mk m.input.vaddr (write_bytes_le m.input.data' o MemWidth-b8-con v) m.input.writable }
+
+abbrev pub set-heap : GuestMem → ℕ → UInt64 → GuestMem
+set-heap m o v = record { rodata = m.rodata; stack = m.stack; heap = MemRegion-mk m.heap.vaddr (write_bytes_le m.heap.data' o MemWidth-b8-con v) m.heap.writable; input = m.input }
+
+store8-shape : (m : GuestMem) (vaddr v : UInt64)
+    → GuestMem-store m MemWidth-b8-con vaddr v
+      ≡ sel (off8 m.stack vaddr)
+          (sel (off8 m.input vaddr)
+             (sel (off8 m.heap vaddr) Option-none-con (λ o. wbr m.heap.writable (set-heap m o v)))
+             (λ o. wbr m.input.writable (set-input m o v)))
+          (λ o. wbr m.stack.writable (set-stack m o v))
+store8-shape m vaddr v = refl
+
+wbr-true : (w : Bool) (m' : GuestMem) → w ≡ true → wbr w m' ≡ Option-some-con m'
+wbr-true w m' e = ite-true _ (inst_decidable_eq_bool w true) _ _ (ap (λ b. (inst_decidable_eq_bool b true).decide) e)
+
+wbr-false : (w : Bool) (m' : GuestMem) → w ≡ false → wbr w m' ≡ Option-none-con
+wbr-false w m' e = ite-false _ (inst_decidable_eq_bool w true) _ _ (ap (λ b. (inst_decidable_eq_bool b true).decide) e)
+
+-- ldxdw's load, case by case. The spec tries stack, input, heap, rodata in that order
+-- and takes the first region whose offsetOf succeeds.
+
+pub load8-stack : (m : GuestMem) (vaddr : UInt64) (o : ℕ) → off8 m.stack vaddr ≡ Option-some-con o
+    → GuestMem-load m MemWidth-b8-con vaddr ≡ Option-some-con (read_u64_le m.stack.data' o)
+load8-stack m vaddr o e = ap (λ x. orElse (sel x Option-none-con (λ k. Option-some-con (read_u64_le m.stack.data' k)))
+    (orElse (rd8 m.input vaddr) (orElse (rd8 m.heap vaddr) (rd8 m.rodata vaddr)))) e
+
+pub load8-input : (m : GuestMem) (vaddr : UInt64) (o : ℕ) → off8 m.stack vaddr ≡ Option-none-con
+    → off8 m.input vaddr ≡ Option-some-con o
+    → GuestMem-load m MemWidth-b8-con vaddr ≡ Option-some-con (read_u64_le m.input.data' o)
+load8-input m vaddr o e0 e = ap (λ x. orElse (sel x Option-none-con (λ k. Option-some-con (read_u64_le m.stack.data' k)))
+    (orElse (rd8 m.input vaddr) (orElse (rd8 m.heap vaddr) (rd8 m.rodata vaddr)))) e0
+  ∙ ap (λ x. orElse (sel x Option-none-con (λ k. Option-some-con (read_u64_le m.input.data' k)))
+    (orElse (rd8 m.heap vaddr) (rd8 m.rodata vaddr))) e
+
+pub load8-heap : (m : GuestMem) (vaddr : UInt64) (o : ℕ) → off8 m.stack vaddr ≡ Option-none-con
+    → off8 m.input vaddr ≡ Option-none-con → off8 m.heap vaddr ≡ Option-some-con o
+    → GuestMem-load m MemWidth-b8-con vaddr ≡ Option-some-con (read_u64_le m.heap.data' o)
+load8-heap m vaddr o e0 e1 e = ap (λ x. orElse (sel x Option-none-con (λ k. Option-some-con (read_u64_le m.stack.data' k)))
+    (orElse (rd8 m.input vaddr) (orElse (rd8 m.heap vaddr) (rd8 m.rodata vaddr)))) e0
+  ∙ ap (λ x. orElse (sel x Option-none-con (λ k. Option-some-con (read_u64_le m.input.data' k)))
+    (orElse (rd8 m.heap vaddr) (rd8 m.rodata vaddr))) e1
+  ∙ ap (λ x. orElse (sel x Option-none-con (λ k. Option-some-con (read_u64_le m.heap.data' k))) (rd8 m.rodata vaddr)) e
+
+pub load8-rodata : (m : GuestMem) (vaddr : UInt64) (o : ℕ) → off8 m.stack vaddr ≡ Option-none-con
+    → off8 m.input vaddr ≡ Option-none-con → off8 m.heap vaddr ≡ Option-none-con → off8 m.rodata vaddr ≡ Option-some-con o
+    → GuestMem-load m MemWidth-b8-con vaddr ≡ Option-some-con (read_u64_le m.rodata.data' o)
+load8-rodata m vaddr o e0 e1 e2 e = ap (λ x. orElse (sel x Option-none-con (λ k. Option-some-con (read_u64_le m.stack.data' k)))
+    (orElse (rd8 m.input vaddr) (orElse (rd8 m.heap vaddr) (rd8 m.rodata vaddr)))) e0
+  ∙ ap (λ x. orElse (sel x Option-none-con (λ k. Option-some-con (read_u64_le m.input.data' k)))
+    (orElse (rd8 m.heap vaddr) (rd8 m.rodata vaddr))) e1
+  ∙ ap (λ x. orElse (sel x Option-none-con (λ k. Option-some-con (read_u64_le m.heap.data' k))) (rd8 m.rodata vaddr)) e2
+  ∙ ap (λ x. sel x Option-none-con (λ k. Option-some-con (read_u64_le m.rodata.data' k))) e
+
+-- If no region contains the 8 bytes, the load fails.
+pub load8-none : (m : GuestMem) (vaddr : UInt64) → off8 m.stack vaddr ≡ Option-none-con
+    → off8 m.input vaddr ≡ Option-none-con → off8 m.heap vaddr ≡ Option-none-con → off8 m.rodata vaddr ≡ Option-none-con
+    → GuestMem-load m MemWidth-b8-con vaddr ≡ Option-none-con
+load8-none m vaddr e0 e1 e2 e = ap (λ x. orElse (sel x Option-none-con (λ k. Option-some-con (read_u64_le m.stack.data' k)))
+    (orElse (rd8 m.input vaddr) (orElse (rd8 m.heap vaddr) (rd8 m.rodata vaddr)))) e0
+  ∙ ap (λ x. orElse (sel x Option-none-con (λ k. Option-some-con (read_u64_le m.input.data' k)))
+    (orElse (rd8 m.heap vaddr) (rd8 m.rodata vaddr))) e1
+  ∙ ap (λ x. orElse (sel x Option-none-con (λ k. Option-some-con (read_u64_le m.heap.data' k))) (rd8 m.rodata vaddr)) e2
+  ∙ ap (λ x. sel x Option-none-con (λ k. Option-some-con (read_u64_le m.rodata.data' k))) e
+
+-- stxdw's store, case by case. The spec tries stack, input, heap in that order. The first region
+-- whose offsetOf succeeds decides: if it is writable the bytes are written there, and if it is not
+-- the store fails at once, even when a later region would also contain the address. Rodata is
+-- never tried, so a store that lands only in rodata fails (store8-none).
+
+pub store8-stack : (m : GuestMem) (vaddr v : UInt64) (o : ℕ) → off8 m.stack vaddr ≡ Option-some-con o
+    → m.stack.writable ≡ true → GuestMem-store m MemWidth-b8-con vaddr v ≡ Option-some-con (set-stack m o v)
+store8-stack m vaddr v o e w =
+    ap (λ x. sel x (sel (off8 m.input vaddr) (sel (off8 m.heap vaddr) Option-none-con (λ k. wbr m.heap.writable (set-heap m k v)))
+        (λ k. wbr m.input.writable (set-input m k v))) (λ k. wbr m.stack.writable (set-stack m k v))) e
+    ∙ wbr-true _ _ w
+
+pub store8-stack-ro : (m : GuestMem) (vaddr v : UInt64) (o : ℕ) → off8 m.stack vaddr ≡ Option-some-con o
+    → m.stack.writable ≡ false → GuestMem-store m MemWidth-b8-con vaddr v ≡ Option-none-con
+store8-stack-ro m vaddr v o e w =
+    ap (λ x. sel x (sel (off8 m.input vaddr) (sel (off8 m.heap vaddr) Option-none-con (λ k. wbr m.heap.writable (set-heap m k v)))
+        (λ k. wbr m.input.writable (set-input m k v))) (λ k. wbr m.stack.writable (set-stack m k v))) e
+    ∙ wbr-false _ _ w
+
+pub store8-input : (m : GuestMem) (vaddr v : UInt64) (o : ℕ) → off8 m.stack vaddr ≡ Option-none-con
+    → off8 m.input vaddr ≡ Option-some-con o
+    → m.input.writable ≡ true → GuestMem-store m MemWidth-b8-con vaddr v ≡ Option-some-con (set-input m o v)
+store8-input m vaddr v o e0 e w =
+    ap (λ x. sel x (sel (off8 m.input vaddr) (sel (off8 m.heap vaddr) Option-none-con (λ k. wbr m.heap.writable (set-heap m k v)))
+        (λ k. wbr m.input.writable (set-input m k v))) (λ k. wbr m.stack.writable (set-stack m k v))) e0
+    ∙ ap (λ x. sel x (sel (off8 m.heap vaddr) Option-none-con (λ k. wbr m.heap.writable (set-heap m k v)))
+        (λ k. wbr m.input.writable (set-input m k v))) e
+    ∙ wbr-true _ _ w
+
+pub store8-input-ro : (m : GuestMem) (vaddr v : UInt64) (o : ℕ) → off8 m.stack vaddr ≡ Option-none-con
+    → off8 m.input vaddr ≡ Option-some-con o
+    → m.input.writable ≡ false → GuestMem-store m MemWidth-b8-con vaddr v ≡ Option-none-con
+store8-input-ro m vaddr v o e0 e w =
+    ap (λ x. sel x (sel (off8 m.input vaddr) (sel (off8 m.heap vaddr) Option-none-con (λ k. wbr m.heap.writable (set-heap m k v)))
+        (λ k. wbr m.input.writable (set-input m k v))) (λ k. wbr m.stack.writable (set-stack m k v))) e0
+    ∙ ap (λ x. sel x (sel (off8 m.heap vaddr) Option-none-con (λ k. wbr m.heap.writable (set-heap m k v)))
+        (λ k. wbr m.input.writable (set-input m k v))) e
+    ∙ wbr-false _ _ w
+
+pub store8-heap : (m : GuestMem) (vaddr v : UInt64) (o : ℕ) → off8 m.stack vaddr ≡ Option-none-con
+    → off8 m.input vaddr ≡ Option-none-con → off8 m.heap vaddr ≡ Option-some-con o
+    → m.heap.writable ≡ true → GuestMem-store m MemWidth-b8-con vaddr v ≡ Option-some-con (set-heap m o v)
+store8-heap m vaddr v o e0 e1 e w =
+    ap (λ x. sel x (sel (off8 m.input vaddr) (sel (off8 m.heap vaddr) Option-none-con (λ k. wbr m.heap.writable (set-heap m k v)))
+        (λ k. wbr m.input.writable (set-input m k v))) (λ k. wbr m.stack.writable (set-stack m k v))) e0
+    ∙ ap (λ x. sel x (sel (off8 m.heap vaddr) Option-none-con (λ k. wbr m.heap.writable (set-heap m k v)))
+        (λ k. wbr m.input.writable (set-input m k v))) e1
+    ∙ ap (λ x. sel x Option-none-con (λ k. wbr m.heap.writable (set-heap m k v))) e
+    ∙ wbr-true _ _ w
+
+pub store8-heap-ro : (m : GuestMem) (vaddr v : UInt64) (o : ℕ) → off8 m.stack vaddr ≡ Option-none-con
+    → off8 m.input vaddr ≡ Option-none-con → off8 m.heap vaddr ≡ Option-some-con o
+    → m.heap.writable ≡ false → GuestMem-store m MemWidth-b8-con vaddr v ≡ Option-none-con
+store8-heap-ro m vaddr v o e0 e1 e w =
+    ap (λ x. sel x (sel (off8 m.input vaddr) (sel (off8 m.heap vaddr) Option-none-con (λ k. wbr m.heap.writable (set-heap m k v)))
+        (λ k. wbr m.input.writable (set-input m k v))) (λ k. wbr m.stack.writable (set-stack m k v))) e0
+    ∙ ap (λ x. sel x (sel (off8 m.heap vaddr) Option-none-con (λ k. wbr m.heap.writable (set-heap m k v)))
+        (λ k. wbr m.input.writable (set-input m k v))) e1
+    ∙ ap (λ x. sel x Option-none-con (λ k. wbr m.heap.writable (set-heap m k v))) e
+    ∙ wbr-false _ _ w
+
+pub store8-none : (m : GuestMem) (vaddr v : UInt64) → off8 m.stack vaddr ≡ Option-none-con
+    → off8 m.input vaddr ≡ Option-none-con → off8 m.heap vaddr ≡ Option-none-con
+    → GuestMem-store m MemWidth-b8-con vaddr v ≡ Option-none-con
+store8-none m vaddr v e0 e1 e2 =
+    ap (λ x. sel x (sel (off8 m.input vaddr) (sel (off8 m.heap vaddr) Option-none-con (λ k. wbr m.heap.writable (set-heap m k v)))
+        (λ k. wbr m.input.writable (set-input m k v))) (λ k. wbr m.stack.writable (set-stack m k v))) e0
+    ∙ ap (λ x. sel x (sel (off8 m.heap vaddr) Option-none-con (λ k. wbr m.heap.writable (set-heap m k v)))
+        (λ k. wbr m.input.writable (set-input m k v))) e1
+    ∙ ap (λ x. sel x Option-none-con (λ k. wbr m.heap.writable (set-heap m k v))) e2
+
+le-rw : (a b c : ℕ) → a ≤ b → b ≡ c → a ≤ c
+le-rw a b c h e = omega only (h, e)
+
+-- Store then load on the stack, end to end: with the 8 bytes at vaddr inside a writable stack,
+-- stxdw's store succeeds and writes the stack at offset vaddr - base ...
+pub stack-store-ok : (m : GuestMem) (vaddr v : UInt64) → val m.stack.vaddr ≤ val vaddr
+    → (val vaddr - val m.stack.vaddr) + 8 ≤ bsize m.stack.data' → m.stack.writable ≡ true
+    → GuestMem-store m MemWidth-b8-con vaddr v ≡ Option-some-con (set-stack m (val vaddr - val m.stack.vaddr) v)
+stack-store-ok m vaddr v h1 h2 w =
+    store8-stack m vaddr v _ (offset-some m.stack vaddr (UInt64-of_nat 8) h1 h2) w
+
+-- ... and ldxdw's load at the same address in the resulting memory returns v.
+pub stack-store-load : (m : GuestMem) (vaddr v : UInt64) → val m.stack.vaddr ≤ val vaddr
+    → (val vaddr - val m.stack.vaddr) + 8 ≤ bsize m.stack.data'
+    → GuestMem-load (set-stack m (val vaddr - val m.stack.vaddr) v) MemWidth-b8-con vaddr ≡ Option-some-con v
+stack-store-load m vaddr v h1 h2 =
+    let o = val vaddr - val m.stack.vaddr in
+    load8-stack (set-stack m o v) vaddr o
+        (offset-some (set-stack m o v).stack vaddr (UInt64-of_nat 8) h1
+            (le-rw (o + 8) _ _ h2 (sym (write8-size m.stack.data' o v))))
+    ∙ ap Option-some-con (store-load m.stack.data' o v h2)
