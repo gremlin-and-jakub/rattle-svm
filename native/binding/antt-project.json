@@ -3,7 +3,7 @@
   "mounts": {
     "std": "../../vendor/rattle/antt/lib",
     "native": "../../vendor/rattle/antt/lib/native",
-    "ml": "../lean-route/work/spec-all/tree"
+    "ml": "../../spec/translated"
   },
   "native-extensions": ["nat"],
   "axioms": ["Prim.Axiom.ac", "Prim.Axiom.lem", "ml.Base.Choice.eps"]

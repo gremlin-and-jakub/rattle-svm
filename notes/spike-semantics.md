@@ -68,3 +68,7 @@ which changes nothing). Loads/stores are unaligned little-endian.
 
 The verifier (Agave rejects bad programs before running them), ELF loading, lddw, calls and
 syscalls, ALU32, and the exact error payloads (the spike records only the error kind).
+
+Note (2026-12-18): lean-svm-jit's `Sbpf.lean` header says it matches the version flags of
+`solana-sbpf` 0.26.0 and Agave 4.x, while this file was read from 0.27.0. Where the spike's contract is
+stated against the translated spec, the spec decides; differences found go in `notes/spec-proposals/`.

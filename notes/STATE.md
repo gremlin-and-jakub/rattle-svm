@@ -65,10 +65,13 @@ phase suite                  pass / total                   reference
 
 1. After the bootstrap: a Rattle `add64` with a contract stated through `native/binding` against the
    translated `evalAlu64` (step 6), then smoke test, x86 model, exprc (steps 3 and 5).
-2. Meanwhile: commit the translated output to `spec/` with its reproduction commands and a NOTICE entry.
+2. Meanwhile: start the Rattle side of the spike as far as is possible without a built `rattle`.
 
 ## For the owner
 
+- `protected:` commit awaiting review: `2ea6b08`, the translated spec in `spec/translated/` and
+  `spec/translate.sh` that reproduces it (an addition AGENTS.md allows). `spec/README.md`'s "Why this
+  folder is empty" is now out of date; I left the owner's text alone.
 - `protected:` commit awaiting review: the follow-up's `referee/score.sh` and `referee/README.md`
   (the ratchet guard), unchanged from the follow-up.
 - Decision for the owner, before a contract relies on the translated spec: it rests on `lem` and

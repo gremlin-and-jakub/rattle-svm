@@ -6,6 +6,22 @@ Licensed under the Apache License, Version 2.0. See LICENSE.
 Third-party material
 --------------------
 
+- lean-svm-jit, https://github.com/aeyakovenko/lean-svm-jit, Apache-2.0,
+  commit ec0f91e5554dedd1ac675e524960830e1af5ca2e.
+  spec/translated/src/LeanSvmJit.antt and spec/translated/src/LeanSvmJit/ are a machine
+  translation into AnTT of its LeanSvmJit/Sbpf.lean and LeanSvmJit/SbpfSem.lean, made by
+  spec/translate.sh. Changed from the original: translated; each file says so.
+
+- Lean 4, https://github.com/leanprover/lean4, Apache-2.0, release v4.35.0.
+  spec/translated/src/Init.antt and spec/translated/src/Init/ are a machine translation
+  into AnTT of the parts of Lean's core library that the specification uses, made by
+  spec/translate.sh. Changed from the original: translated; each file says so.
+
+- Rattle, https://github.com/anthropics/rattle, Apache-2.0,
+  commit 3237c1496bb7566637d2bacf51c67d8c984d4e56.
+  spec/translated/src/Base.antt and spec/translated/src/Base/ are copies, unchanged, of
+  antt/mathlib/tools/translate/base/src/ (the translator's base library).
+
 - Rattle, https://github.com/anthropics/rattle, Apache-2.0,
   commit 3237c1496bb7566637d2bacf51c67d8c984d4e56.
   .claude/skills/rattle/ and .claude/skills/antt/ are copies of its skills/ folder,
