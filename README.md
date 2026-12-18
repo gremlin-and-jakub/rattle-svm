@@ -1,6 +1,6 @@
 # rattle-svm
 
-![rattle-svm: an alien eye drawn from raw sBPF machine code](docs/assets/social-preview.png)
+![Opus Genesis. A golden trace through an alien eye engraved with sBPF bytes.](docs/assets/rattle-svm-opus-genesis.png)
 
 **Phase 0 is in progress.** The [translated sBPF specification](spec/TRANSLATION.md) and [AnTT bindings](native/binding/README.md) are checked in. The binding notes report checks for add, subtract and move. A Rattle contract, the interpreter proof and a clean executable verdict are separate milestones. See the [current state](notes/STATE.md) and [roadmap](ROADMAP.md).
 
