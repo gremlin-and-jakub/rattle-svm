@@ -1,0 +1,55 @@
+-- Translated `UInt64` against Rattle's `u64`: a Rattle clause sees a `u64` as a native natural
+-- below 2^64; the specification works with Lean's `UInt64`. These lemmas move between the two.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌
+from ml.Base.Explicit use El
+from ml.Base.Nat use Nat-pow
+from ml.Base.NatLaws use Nat-pow_native
+from ml.Base.Prop use El-prop
+from ml.Init.Data.UInt.BasicAux use UInt64-of_nat
+from ml.Init.Prelude use Nat-Leᵖ, UInt64
+from Binding.Alu use Nat-mod_native, add64-some, add64-val, val, val-lt
+from ml.Init.Data.UInt.Basic use UInt64-add
+from ml.Init.Prelude use Option-some-con
+from ml.Base.Data use Bool
+from ml.LeanSvmJit.Sbpf use AluOp-add-con, Version
+from ml.LeanSvmJit.SbpfSem use eval_alu64
+from std.HLevel use is_prop→PathP
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+use native.Nat as L
+from Prim.Native.Nat use suc
+
+-- Two translated `UInt64`s that stand for the same natural are equal.
+pub UInt64-ext : (x y : UInt64) → val x ≡ val y → x ≡ y
+UInt64-ext x y p = λ i. record { to_bit_vec = record { to_fin = record {
+    val = p i;
+    is_lt = record { out = is_prop→PathP (λ j. El (Nat-Leᵖ (suc (p j)) (Nat-pow 2 64)))
+        (λ j. El-prop (Nat-Leᵖ (suc (p j)) (Nat-pow 2 64)))
+        x.to_bit_vec.to_fin.is_lt.out y.to_bit_vec.to_fin.is_lt.out i } } } }
+
+-- Lean's `UInt64.ofNat n` stands for n mod 2^64.
+pub val-of_nat : (n : ℕ) → val (UInt64-of_nat n) ≡ n % 2 ^ 64
+val-of_nat n = Nat-mod_native n (Nat-pow 2 64) ∙ ap (λ m. n % m) (Nat-pow_native 2 64)
+
+-- On a natural below 2^64, as every Rattle `u64` is, `UInt64.ofNat` keeps the value.
+pub val-of_nat-lt : (n : ℕ) → n < 2 ^ 64 → val (UInt64-of_nat n) ≡ n
+val-of_nat-lt n h = val-of_nat n ∙ L.mod-eq_of_lt h
+
+-- Every translated `UInt64` is `UInt64.ofNat` of its value.
+pub of_nat-val : (x : UInt64) → UInt64-of_nat (val x) ≡ x
+of_nat-val x = UInt64-ext (UInt64-of_nat (val x)) x (val-of_nat-lt (val x) (val-lt x))
+
+-- The add64 bridge for a Rattle contract. For every sBPF version and both operand forms: if r is
+-- (a + b) mod 2^64, which is what Rattle's wrapping addition on u64 returns, then the specification's
+-- `evalAlu64` on add, given Lean's `UInt64.ofNat a` and `UInt64.ofNat b`, returns `some (UInt64.ofNat r)`.
+-- No bound on a or b is assumed.
+pub add64-word : (v : Version) (imm : Bool) (a b r : ℕ) → r ≡ (a + b) % 2 ^ 64
+    → eval_alu64 v AluOp-add-con imm (UInt64-of_nat a) (UInt64-of_nat b) ≡ Option-some-con (UInt64-of_nat r)
+add64-word v imm a b r e =
+    add64-some v imm (UInt64-of_nat a) (UInt64-of_nat b)
+    ∙ ap Option-some-con (UInt64-ext (UInt64-add (UInt64-of_nat a) (UInt64-of_nat b)) (UInt64-of_nat r)
+        (add64-val (UInt64-of_nat a) (UInt64-of_nat b)
+         ∙ ap (λ z. (z + val (UInt64-of_nat b)) % 2 ^ 64) (val-of_nat a)
+         ∙ ap (λ z. (a % 2 ^ 64 + z) % 2 ^ 64) (val-of_nat b)
+         ∙ sym (L.add-mod a b (2 ^ 64))
+         ∙ sym (val-of_nat r ∙ ap (λ z. z % 2 ^ 64) e ∙ L.mod-mod (a + b) (2 ^ 64))))
