@@ -16,6 +16,13 @@ If an entry turns into a procedure with steps, make it a skill under `.claude/sk
 - Name the translated definition and observable output before writing the proof. Start with the [add64 bindings](../native/binding/README.md). Separate the pure function, its actual caller and the executable input/output claim. Record every remaining abort or host assumption.
 - Preserve the reviewed contract while checking a deliberately wrong local implementation. Confirm the failure is a proof failure for the intended reason. See [the engineering guide](ENGINE.md) for the first control and what to record.
 
+- A crate outside Rattle's Bazel module works as in `rattle/tests/outside`. To mount a translated AnTT library, give it a second project file whose mounts use Bazel's layout folders (`std` at `../../antt/lib` from a package two deep) and link its `src/`; `native/svm/logic/`. (3237c14)
+- Don't name a `rattle_logic` target after a folder in the same package: Bazel refuses output paths where one is a prefix of the other (`logic` against `logic/ml/ml.checked`). (3237c14)
+- A clause can't spell a translated name that mixes words and symbols (`UInt64-of_nat`): import it `as` a plain name. A constructor (`Option-some-con`) can't be renamed in an import at all: define an `abbrev` alias in the crate's `specs/` and use that. Keep aliases free of content. (3237c14)
+- On a `u64`, `known.wrapping_add.ensures.value` is the plain equation `result ≡ (self + other) % 2 ^ 64`; the `$at usize_bits` wrapper matters only for `usize`. (3237c14)
+- Multi-line clause text must start on the line below `ensures {`. (3237c14)
+- A failing control can fail for the wrong reason: replacing the body broke the proof's reference to a callee, not the contract. Also run the control with the hand proof removed, and prove the specific counterexample (`Binding.Controls`). (3237c14)
+
 ## Proving in AnTT
 
 - `Option`'s constructors are lowercase, `none` and `some`, imported from `std.Option`. `None`/`Some` fail with a name error. (3237c14)

@@ -1,0 +1,8 @@
+load("@rattle//bazel:antt.bzl", "antt_library")
+
+# native/binding, laid out for Bazel: src/ is a link to ../../../binding/src.
+antt_library(
+    name = "binding",
+    axioms = ["ml.Base.Choice.eps"],
+    deps = ["//logic/ml"],
+)

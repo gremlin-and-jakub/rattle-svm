@@ -1,0 +1,17 @@
+-- Aliases only: each name below is exactly the translated definition it names, with nothing added.
+from Prim.Native.Nat use ℕ
+from ml.Init.Data.UInt.BasicAux use UInt64-of_nat
+from ml.Init.Prelude use Option, Option-some-con, UInt64
+from ml.LeanSvmJit.Sbpf use AluOp, AluOp-add-con
+
+-- Lean's `UInt64.ofNat`: a natural as a Lean `UInt64`, wrapped to 64 bits.
+abbrev pub u64 : ℕ → UInt64
+u64 n = UInt64-of_nat n
+
+-- Lean's `some` on `Option UInt64`.
+abbrev pub some : UInt64 → Option UInt64
+some x = Option-some-con x
+
+-- The specification's `AluOp.add`.
+abbrev pub alu_add : AluOp
+alu_add = AluOp-add-con

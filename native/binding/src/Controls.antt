@@ -1,0 +1,26 @@
+-- Negative controls: statements a wrong implementation would need, shown false.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌-◌, ◌^◌
+from ml.Base.Data use Bool
+from ml.Init.Data.UInt.BasicAux use UInt64-of_nat
+from ml.Init.Prelude use Option, Option-none-con, Option-some-con, UInt64
+from ml.LeanSvmJit.Sbpf use AluOp-add-con, Version
+from ml.LeanSvmJit.SbpfSem use eval_alu64
+from Binding.Alu use val
+from Binding.Word use add64-word, val-of_nat
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- The value inside `some`, or 0.
+abbrev get : Option UInt64 → ℕ
+get = elim [ Option-none-con ↦ 0 | Option-some-con x ↦ val x ]
+
+-- Saturating addition does not meet the add64 contract: at dst = 2^64 - 1 and src = 1 it returns
+-- 2^64 - 1, but the specification's add64 returns `some 0`, for every version and operand form.
+pub add64-not-saturating : (v : Version) (imm : Bool)
+    → eval_alu64 v AluOp-add-con imm (UInt64-of_nat (2 ^ 64 - 1)) (UInt64-of_nat 1)
+        ≡ Option-some-con (UInt64-of_nat (2 ^ 64 - 1))
+    → ⊥
+add64-not-saturating v imm h =
+    let e : 0 % 2 ^ 64 ≡ (2 ^ 64 - 1) % 2 ^ 64 =
+        sym (val-of_nat 0) ∙ ap get (sym (add64-word v imm (2 ^ 64 - 1) 1 0 refl) ∙ h) ∙ val-of_nat (2 ^ 64 - 1) in
+    absurd (omega only (e))

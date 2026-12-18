@@ -1,0 +1,10 @@
+-- The goals of the ALU functions in src/lib.rt.
+from RattleGenerated.Prelude use ThisTarget
+mod Alu ⦃this_target : ThisTarget⦄ where
+from Rattle.svm.crate.needs use add64-returns-goal
+from Binding.Word use add64-word
+
+-- add64 meets its contract: `wrapping_add` returns (dst + src) mod 2^64, and Binding.Word.add64-word
+-- says that this is what the specification's evalAlu64 on add returns, for every version and form.
+pub add64-returns {𝓁} : add64-returns-goal {𝓁}
+add64-returns known = λ v imm. add64-word v imm _ _ _ known.wrapping_add.ensures.value

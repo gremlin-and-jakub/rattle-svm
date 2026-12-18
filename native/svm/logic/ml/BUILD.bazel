@@ -1,0 +1,8 @@
+load("@rattle//bazel:antt.bzl", "antt_library")
+
+# spec/translated, laid out for Bazel: src/ is a link to ../../../../spec/translated/src.
+antt_library(
+    name = "ml",
+    axioms = ["ml.Base.Choice.eps"],
+    jobs = 8,
+)

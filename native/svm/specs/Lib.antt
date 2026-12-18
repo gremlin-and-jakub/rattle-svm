@@ -1,0 +1,2 @@
+-- Plain names for translated definitions whose names a Rattle clause cannot spell.
+pub mod Lean

@@ -1,0 +1,29 @@
+load("@rattle//bazel:proofs.bzl", "rattle_logic")
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# The translated specification (ml) and the binding lemmas (Binding), mounted for the crate's clauses.
+rattle_logic(
+    name = "svm_logic",
+    axioms = [
+        "Prim.Axiom.ac",
+        "Prim.Axiom.lem",
+        "ml.Base.Choice.eps",
+    ],
+    libraries = {
+        "//logic/ml": "ml",
+        "//logic/binding": "Binding",
+    },
+)
+
+# Approved inherited axioms (ledger T2-T4, owner decision 2026-12-18). What each theorem actually
+# reaches is reported separately.
+rattle_library(
+    name = "svm",
+    axioms = [
+        "Prim.Axiom.ac",
+        "Prim.Axiom.lem",
+        "ml.Base.Choice.eps",
+    ],
+    logic = ":svm_logic",
+    deps = ["@rattle//library/std"],
+)

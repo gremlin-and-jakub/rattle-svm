@@ -1,0 +1,7 @@
+"""rattle-svm's Rattle crates, as a Bazel module outside Rattle's own (as in Rattle's tests/outside)."""
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "../../vendor/rattle/rattle",
+)

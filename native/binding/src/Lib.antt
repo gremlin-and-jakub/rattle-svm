@@ -1,2 +1,3 @@
 pub mod Alu
 pub mod Word
+pub mod Controls

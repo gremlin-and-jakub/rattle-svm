@@ -1,0 +1,24 @@
+//! rattle-svm, Phase 0: sBPF instructions against the translated lean-svm-jit specification.
+
+#![targets("x86_64-linux")]
+
+ghost { from ml.Base.Data use Bool as LeanBool };
+ghost { from ml.LeanSvmJit.Sbpf use Version };
+ghost { use Rattle.svm.specs.Lean as lean };
+ghost { from ml.LeanSvmJit.SbpfSem use eval_alu64 };
+
+/// add64: the sum of the destination and source operands, wrapped to 64 bits.
+///
+/// In plain language: for every sBPF version and for both the immediate and the register form, the
+/// specification's `evalAlu64` on add, given these operands as Lean `UInt64`s, returns `some` of this
+/// function's result. No bound on the operands is assumed beyond their type.
+#[total]
+pub fn add64(dst: u64, src: u64) -> u64
+    ensures {
+        (v : Version) (imm : LeanBool) →
+            eval_alu64 v lean.alu_add imm (lean.u64 dst) (lean.u64 src)
+                ≡ lean.some (lean.u64 result)
+    }
+{
+    dst.wrapping_add(src)
+}
