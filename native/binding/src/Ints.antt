@@ -1,0 +1,185 @@
+-- Lean's signed views as the specification uses them: Int16/Int32/Int64 to and from Lean's integers,
+-- the sign extension of immediates and offsets, and the jump target.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from ml.Base.Int use ℤ
+from ml.Base.Nat use Nat-mul, Nat-pow, Nat-sub
+from ml.Init.Prelude use Nat-mod
+from Binding.Alu use le_native, Nat-mod_native
+from ml.Base.NatLaws use Nat-mul_native, Nat-pow_native, Nat-sub_native, ble_of_le
+from ml.Init.Prelude use BitVec, Nat-dec_lt
+from ml.Init.Data.BitVec.Basic use BitVec-to_int
+from ml.Init.Data.Int.Basic use Int-sub, Int-sub_nat_nat, Int-to_nat, Int-add
+from ml.Init.Data.SInt.Basic use Int16-to_int
+from ml.LeanSvmJit.Sbpf use jump_target_pc
+from ml.Base.Nat use Nat-add
+from ml.Base.NatLaws use Nat-add_native
+from ml.Init.Data.SInt.Basic use Int64-of_int, Int32, Int16
+from ml.LeanSvmJit.SbpfSem use sext32_to64
+from Binding.State use ltdec
+from std.Logic use ◌⊎◌, inl, inr
+from Binding.Region use ite-true, ite-false, ble-false
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+use native.Nat as L
+use native.Bits as B
+
+abbrev bval : {n : ℕ} → BitVec n → ℕ
+bval {n} x = x.to_fin.val
+
+lo-aux : (n v M P : ℕ) → 2 * v < 2 ^ n → M ≡ v * 2 → P ≡ 2 ^ n → suc M ≤ P
+lo-aux n v M P h e1 e2 = omega only (h, e1, e2)
+
+hi-aux : (n v M P : ℕ) → 2 ^ n ≤ 2 * v → M ≡ v * 2 → P ≡ 2 ^ n → P < suc M
+hi-aux n v M P h e1 e2 = omega only (h, e1, e2)
+
+sub-neg : (v P Q : ℕ) → P ≡ suc Q → v ≤ Q → Int-sub (ℤ.of_nat v) (ℤ.of_nat P) ≡ ℤ.neg_succ (Q - v)
+sub-neg v P Q e h =
+    ap (λ p. Int-sub (ℤ.of_nat v) (ℤ.of_nat p)) e
+    ∙ ap (λ k. elim k as (λ _. ℤ) [ zero ↦ ℤ.of_nat (Nat-sub v (suc Q)) | suc y ↦ ℤ.neg_succ y ])
+        (Nat-sub_native (suc Q) v ∙ step v Q h)
+  where
+    step : (v Q : ℕ) → v ≤ Q → suc Q - v ≡ suc (Q - v)
+    step v Q h = omega
+
+pow-suc : (n : ℕ) → 2 ^ n ≡ suc (2 ^ n - 1)
+pow-suc n = step (2 ^ n) (B.lt-two-pow_self n)
+  where
+    step : (p : ℕ) → n < p → p ≡ suc (p - 1)
+    step p h = omega
+
+-- A bit vector of width n stands for a natural below 2^n.
+pub bv-lt : (n : ℕ) (x : BitVec n) → bval x < 2 ^ n
+bv-lt n x = rw (sym (Nat-pow_native 2 n)) (le_native (suc (bval x)) (Nat-pow 2 n) x.to_fin.is_lt.out)
+
+-- Lean's `BitVec.toInt` at width n: the value when it is below 2^(n-1) ...
+pub bv-toint-lo : (n : ℕ) (x : BitVec n) → 2 * bval x < 2 ^ n → BitVec-to_int {n = n} x ≡ ℤ.of_nat (bval x)
+bv-toint-lo n x h = ite-true _ (Nat-dec_lt (Nat-mul 2 (bval x)) (Nat-pow 2 n)) _ _
+    (ble_of_le {a = suc (Nat-mul 2 (bval x))} {b = Nat-pow 2 n}
+        (lo-aux n (bval x) _ _ h (Nat-mul_native 2 (bval x)) (Nat-pow_native 2 n)))
+
+-- ... and value - 2^n otherwise, i.e. -(2^n - 1 - value) - 1.
+pub bv-toint-hi : (n : ℕ) (x : BitVec n) → 2 ^ n ≤ 2 * bval x
+    → BitVec-to_int {n = n} x ≡ ℤ.neg_succ (2 ^ n - 1 - bval x)
+bv-toint-hi n x h =
+    ite-false _ (Nat-dec_lt (Nat-mul 2 (bval x)) (Nat-pow 2 n)) _ _
+        (ble-false (suc (Nat-mul 2 (bval x))) (Nat-pow 2 n) (hi-aux n (bval x) _ _ h (Nat-mul_native 2 (bval x)) (Nat-pow_native 2 n)))
+    ∙ sub-neg (bval x) (Nat-pow 2 n) (2 ^ n - 1) (Nat-pow_native 2 n ∙ pow-suc n) (le-pred (bval x) (2 ^ n) (bv-lt n x))
+  where
+    le-pred : (v p : ℕ) → v < p → v ≤ p - 1
+    le-pred v p h = omega
+
+-- Lean's `Int.toNat (Int.subNatNat m n)` is m - n when n ≤ m.
+snn-le : (m n : ℕ) → n ≤ m → Int-to_nat (Int-sub_nat_nat m n) ≡ m - n
+snn-le m n h =
+    ap (λ t. Int-to_nat (elim t as (λ _. ℤ) [ zero ↦ ℤ.of_nat (Nat-sub m n) | suc x ↦ ℤ.neg_succ x ]))
+       (Nat-sub_native n m ∙ z n m h)
+    ∙ Nat-sub_native m n
+  where
+    z : (n m : ℕ) → n ≤ m → n - m ≡ 0
+    z n m h = omega
+
+-- The bits of Lean's `Int64.ofInt z`: z mod 2^64 for z ≥ 0, and 2^64 - (k mod 2^64) - 1 for z = -k - 1.
+pub ofint-pos : (a : ℕ) → (Int64-of_int (ℤ.of_nat a)).to_u_int64.to_bit_vec.to_fin.val ≡ a % 2 ^ 64
+ofint-pos a = Nat-mod_native a (Nat-pow 2 64) ∙ ap (λ m. a % m) (Nat-pow_native 2 64)
+
+pub ofint-neg : (k : ℕ) → (Int64-of_int (ℤ.neg_succ k)).to_u_int64.to_bit_vec.to_fin.val ≡ 2 ^ 64 - suc (k % 2 ^ 64)
+ofint-neg k =
+    snn-le (Nat-pow 2 64) (suc (Nat-mod k (Nat-pow 2 64)))
+        (fit (Nat-mod k (Nat-pow 2 64)) (Nat-pow 2 64) (k % 2 ^ 64) (Nat-mod_native k (Nat-pow 2 64) ∙ ap (λ m. k % m) (Nat-pow_native 2 64)) (Nat-pow_native 2 64) (L.mod-lt k omega))
+    ∙ ap2 (Nat-pow_native 2 64) (Nat-mod_native k (Nat-pow 2 64) ∙ ap (λ m. k % m) (Nat-pow_native 2 64))
+  where
+    fit : (r P r' : ℕ) → r ≡ r' → P ≡ 2 ^ 64 → r' < 2 ^ 64 → suc r ≤ P
+    fit r P r' e1 e2 h = omega only (e1, e2, h)
+    ap2 : {P r : ℕ} → P ≡ 2 ^ 64 → r ≡ k % 2 ^ 64 → P - suc r ≡ 2 ^ 64 - suc (k % 2 ^ 64)
+    ap2 e1 e2 = omega only (e1, e2)
+
+-- Sign extension of a 32-bit immediate r (as stored) to 64 bits, in closed form.
+abbrev pub sx32 : ℕ → ℕ
+sx32 r = r + (r / 2 ^ 31) * (2 ^ 64 - 2 ^ 32)
+
+-- Sign extension of a 16-bit offset r to 64 bits.
+abbrev pub sx16 : ℕ → ℕ
+sx16 r = r + (r / 2 ^ 15) * (2 ^ 64 - 2 ^ 16)
+
+lo32 : (r : ℕ) → 2 * r < 2 ^ 32 → r % 2 ^ 64 ≡ sx32 r
+lo32 r h = omega
+
+hi32 : (r : ℕ) → 2 ^ 32 ≤ 2 * r → r < 2 ^ 32 → 2 ^ 64 - suc ((2 ^ 32 - 1 - r) % 2 ^ 64) ≡ sx32 r
+hi32 r h1 h2 = omega
+
+-- The spec's widening of a 32-bit immediate (sext32To64) has bits sx32 of the stored 32 bits.
+pub sext32-val : (x : Int32) → (sext32_to64 x).to_bit_vec.to_fin.val ≡ sx32 (bval x.to_u_int32.to_bit_vec)
+sext32-val x = go (ltdec (2 * bval x.to_u_int32.to_bit_vec) (2 ^ 32))
+  where
+    go : (2 * bval x.to_u_int32.to_bit_vec < 2 ^ 32) ⊎ (2 ^ 32 ≤ 2 * bval x.to_u_int32.to_bit_vec)
+        → (sext32_to64 x).to_bit_vec.to_fin.val ≡ sx32 (bval x.to_u_int32.to_bit_vec)
+    go (inl h) = ap (λ z. (Int64-of_int z).to_u_int64.to_bit_vec.to_fin.val) (bv-toint-lo 32 x.to_u_int32.to_bit_vec h)
+        ∙ ofint-pos (bval x.to_u_int32.to_bit_vec) ∙ lo32 (bval x.to_u_int32.to_bit_vec) h
+    go (inr h) = ap (λ z. (Int64-of_int z).to_u_int64.to_bit_vec.to_fin.val) (bv-toint-hi 32 x.to_u_int32.to_bit_vec h)
+        ∙ ofint-neg (2 ^ 32 - 1 - bval x.to_u_int32.to_bit_vec)
+        ∙ hi32 (bval x.to_u_int32.to_bit_vec) h (bv-lt 32 x.to_u_int32.to_bit_vec)
+
+lo16 : (r : ℕ) → 2 * r < 2 ^ 16 → r % 2 ^ 64 ≡ sx16 r
+lo16 r h = omega
+
+hi16 : (r : ℕ) → 2 ^ 16 ≤ 2 * r → r < 2 ^ 16 → 2 ^ 64 - suc ((2 ^ 16 - 1 - r) % 2 ^ 64) ≡ sx16 r
+hi16 r h1 h2 = omega
+
+-- The spec's widening of a 16-bit offset (Int64.toUInt64 (Int64.ofInt off.toInt)) has bits sx16.
+pub sext16-val : (x : Int16) → (Int64-of_int (Int16-to_int x)).to_u_int64.to_bit_vec.to_fin.val ≡ sx16 (bval x.to_u_int16.to_bit_vec)
+sext16-val x = go (ltdec (2 * bval x.to_u_int16.to_bit_vec) (2 ^ 16))
+  where
+    go : (2 * bval x.to_u_int16.to_bit_vec < 2 ^ 16) ⊎ (2 ^ 16 ≤ 2 * bval x.to_u_int16.to_bit_vec)
+        → (Int64-of_int (Int16-to_int x)).to_u_int64.to_bit_vec.to_fin.val ≡ sx16 (bval x.to_u_int16.to_bit_vec)
+    go (inl h) = ap (λ z. (Int64-of_int z).to_u_int64.to_bit_vec.to_fin.val) (bv-toint-lo 16 x.to_u_int16.to_bit_vec h)
+        ∙ ofint-pos (bval x.to_u_int16.to_bit_vec) ∙ lo16 (bval x.to_u_int16.to_bit_vec) h
+    go (inr h) = ap (λ z. (Int64-of_int z).to_u_int64.to_bit_vec.to_fin.val) (bv-toint-hi 16 x.to_u_int16.to_bit_vec h)
+        ∙ ofint-neg (2 ^ 16 - 1 - bval x.to_u_int16.to_bit_vec)
+        ∙ hi16 (bval x.to_u_int16.to_bit_vec) h (bv-lt 16 x.to_u_int16.to_bit_vec)
+
+snn-pos : (n m : ℕ) → m < n → n - m ≡ suc (n - m - 1)
+snn-pos n m h = omega
+
+snn-z : (m n : ℕ) → m < n → 0 ≡ m - n
+snn-z m n h = omega
+
+comm3 : (pc r : ℕ) → r + (1 + pc) ≡ pc + 1 + r
+comm3 pc r = omega
+
+-- `Int.toNat (Int.subNatNat m n)` is m - n truncated at 0, for all m and n.
+snn-any : (m n : ℕ) → Int-to_nat (Int-sub_nat_nat m n) ≡ m - n
+snn-any m n = go (ltdec m n)
+  where
+    go : (m < n) ⊎ (n ≤ m) → Int-to_nat (Int-sub_nat_nat m n) ≡ m - n
+    go (inl h) = ap (λ t. Int-to_nat (elim t as (λ _. ℤ) [ zero ↦ ℤ.of_nat (Nat-sub m n) | suc x ↦ ℤ.neg_succ x ]))
+       (Nat-sub_native n m ∙ snn-pos n m h) ∙ snn-z m n h
+    go (inr h) = snn-le m n h
+
+-- The jump target pc + 1 + off (off a signed 16-bit offset, stored as r), truncated at 0 as Lean's
+-- Int.toNat does, in closed form.
+abbrev pub jt : ℕ → ℕ → ℕ
+jt pc r = (pc + 1 + r) - (r / 2 ^ 15) * 2 ^ 16
+
+jlo : (a r : ℕ) → 2 * r < 2 ^ 16 → a + r ≡ (a + r) - (r / 2 ^ 15) * 2 ^ 16
+jlo a r h = omega
+
+jhi : (a r : ℕ) → 2 ^ 16 ≤ 2 * r → r < 2 ^ 16 → a - suc (2 ^ 16 - 1 - r) ≡ (a + r) - (r / 2 ^ 15) * 2 ^ 16
+jhi a r h1 h2 = omega
+
+-- The spec's jumpTargetPc is jt.
+pub jump-val : (pc : ℕ) (off : Int16) → jump_target_pc pc off ≡ jt pc (bval off.to_u_int16.to_bit_vec)
+jump-val pc off = go (ltdec (2 * bval off.to_u_int16.to_bit_vec) (2 ^ 16))
+  where
+    go : (2 * bval off.to_u_int16.to_bit_vec < 2 ^ 16) ⊎ (2 ^ 16 ≤ 2 * bval off.to_u_int16.to_bit_vec)
+        → jump_target_pc pc off ≡ jt pc (bval off.to_u_int16.to_bit_vec)
+    go (inl h) =
+        ap (λ z. Int-to_nat (Int-add (ℤ.of_nat (Nat-add pc 1)) z)) (bv-toint-lo 16 off.to_u_int16.to_bit_vec h)
+        ∙ Nat-add_native (Nat-add pc 1) (bval off.to_u_int16.to_bit_vec)
+        ∙ ap (λ a. bval off.to_u_int16.to_bit_vec + a) (Nat-add_native pc 1)
+        ∙ comm3 pc (bval off.to_u_int16.to_bit_vec)
+        ∙ jlo (pc + 1) (bval off.to_u_int16.to_bit_vec) h
+    go (inr h) =
+        ap (λ z. Int-to_nat (Int-add (ℤ.of_nat (Nat-add pc 1)) z)) (bv-toint-hi 16 off.to_u_int16.to_bit_vec h)
+        ∙ snn-any (Nat-add pc 1) (suc (2 ^ 16 - 1 - bval off.to_u_int16.to_bit_vec))
+        ∙ ap (λ a. a - suc (2 ^ 16 - 1 - bval off.to_u_int16.to_bit_vec)) (Nat-add_native pc 1 ∙ L.add_comm 1 pc)
+        ∙ jhi (pc + 1) (bval off.to_u_int16.to_bit_vec) h (bv-lt 16 off.to_u_int16.to_bit_vec)

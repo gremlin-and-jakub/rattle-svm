@@ -1,0 +1,35 @@
+-- One step of the specification (stepInsn) for the spike's instruction forms.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌, ◌^◌
+from ml.Base.Data use Bool, false, true
+from ml.Base.Nat use Nat-ble
+from ml.Init.Prelude use Array, Array-get!internal, Option, Option-coded, Option-some-con, Option-none-con, inst_inhabited_option, Nat-dec_le, Nat-dec_lt, Array-size
+from ml.Init.Data.SInt.Basic use Int64-dec_le, Int64-of_nat, Int64-sub
+from ml.LeanSvmJit.Sbpf use VerifiedProgram, LeanSvmJit-Sbpf-Insn, LeanSvmJit-Sbpf-Insn-coded, Insn-exit-con
+from ml.LeanSvmJit.SbpfSem use step_insn, SyscallHandler, VmState, StepOutcome-halt-con, StepOutcome-cont-con, ExitCode-ok-con
+from Binding.Region use ite-true, ite-false
+from Binding.StepBody use step-body
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+abbrev pub lookup : VerifiedProgram → ℕ → Option LeanSvmJit-Sbpf-Insn
+lookup prog pc = Array-get!internal ⦃cα = Option-coded ⦃cα = LeanSvmJit-Sbpf-Insn-coded⦄⦄ ⦃i1 = inst_inhabited_option⦄ prog.insns pc
+
+-- The spec's step is its body applied to the instruction looked up at pc (by computation).
+pub step-split : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState)
+    → step_insn prog sys st ≡ step-body prog sys st (lookup prog st.pc)
+step-split prog sys st = refl
+
+-- Rewriting the looked-up instruction by an equation.
+pub step-at : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (i : LeanSvmJit-Sbpf-Insn)
+    → lookup prog st.pc ≡ Option-some-con i → step_insn prog sys st ≡ step-body prog sys st (Option-some-con i)
+step-at prog sys st i e = ap (step-body prog sys st) e
+
+probe : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState)
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false
+    → Nat-ble prog.num_slots st.pc ≡ false
+    → lookup prog st.pc ≡ Option-some-con Insn-exit-con
+    → Array-size st.frames ≡ 0
+    → step_insn prog sys st ≡ StepOutcome-halt-con ExitCode-ok-con (record { regs = st.regs; pc = st.pc; cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem })
+probe prog sys st c p e z = step-at prog sys st Insn-exit-con e
+    ∙ ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+    ∙ ite-false _ (Nat-dec_lt 0 (Array-size st.frames)) _ _ (ap (Nat-ble 1) z)

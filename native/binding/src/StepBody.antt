@@ -1,0 +1,124 @@
+-- The body below is copied from spec/translated/src/LeanSvmJit/SbpfSem.antt (step_insn), the
+-- committed translation of lean-svm-jit
+-- (Apache-2.0, see NOTICE). The only change: the instruction looked up at st.pc is a parameter x.
+-- Binding.Step proves step_insn prog sys st ≡ step-body prog sys st (lookup) by refl.
+
+from ml.Base.Data use Bool, Bool-coded, false, suc, true, zero, ℕ, ℕ_coded
+from ml.Base.Explicit use Eqᵖ, Π_coded', Σ_coded'
+from ml.Base.Inductive use ind_field, ind_nil, ind_tag, same_apart, same_field, same_refl, same_untag
+from ml.Base.Int use ℤ
+from ml.Base.Iter use Coded, V⁰
+from ml.Base.Nat use Nat-add, Nat-ble, Nat-div, Nat-mul, Nat-pow, Nat-sub
+from ml.Base.Notation use ◌>ᵖ◌, ◌≥ᵖ◌
+from ml.Base.Prop use Prf
+from ml.Init.Core use bne
+from ml.Init.Data.Array.Basic use Array-back!, Array-pop
+from ml.Init.Data.Array.Set use Array-set!
+from ml.Init.Data.ByteArray.Basic use ByteArray-get!, ByteArray-set!
+from ml.Init.Data.Int.Basic use Int-dec_le, Int-dec_lt, Int-inst_decidable_eq, Int-mul, Int-pow
+from ml.Init.Data.Int.DivMod.Basic use Int-ediv, Int-tdiv, Int-tmod
+from ml.Init.Data.Option.Basic use Option-is_none
+from ml.Init.Data.SInt.Basic use Int16, Int16-to_int, Int32, Int32-of_int, Int32-to_int, Int64, Int64-coded, Int64-dec_le, Int64-of_int, Int64-of_nat, Int64-sub, Int64-to_int, inst_le_int64
+from ml.Init.Data.UInt.Basic use UInt32-div, UInt32-land, UInt32-lor, UInt32-mod, UInt32-mul, UInt32-shift_left, UInt32-shift_right, UInt32-xor, UInt64-add, UInt64-dec_le, UInt64-dec_lt, UInt64-div, UInt64-land, UInt64-lor, UInt64-mod, UInt64-mul, UInt64-shift_left, UInt64-shift_right, UInt64-sub, UInt64-xor, inst_leu_int64, inst_ltu_int64
+from ml.Init.Data.UInt.BasicAux use Nat-to_u_int32, Nat-to_u_int64, UInt16-to_u_int64, UInt32-add, UInt32-of_nat, UInt32-sub, UInt32-to_u_int64, UInt64-of_nat, UInt64-to_nat, UInt64-to_u_int32, UInt64-to_u_int8, UInt8-to_nat, UInt8-to_u_int64
+from ml.Init.Data.UInt.Package use inst_linear_order_package_u_int32, inst_linear_order_package_u_int64
+from ml.Init.Prelude use Array, Array-coded, Array-get!internal, Array-push, Array-size, Bool-and, Bool-or, ByteArray, ByteArray-coded, ByteArray-size, Inhabited, Nat-Below, Nat-dec_le, Nat-dec_lt, Nat-mod, Option, Option-cases_on, Option-coded, Option-map, Option-none-con, Option-some, Option-some-con, PProd, PUnit, PUnit-unit, UInt32, UInt32-dec_le, UInt32-dec_lt, UInt64, UInt64-coded, UInt8, UInt8-of_nat, Unit-unit, inst_b_eq_of_decidable_eq, inst_decidable_eq_bool, inst_decidable_eq_nat, inst_decidable_eq_u_int32, inst_decidable_eq_u_int64, inst_inhabited_option, inst_inhabited_u_int64, inst_le_nat, inst_lt_nat, ite
+from ml.LeanSvmJit.Sbpf use AluOp, AluOp-add-con, AluOp-and-con, AluOp-arsh-con, AluOp-div-con, AluOp-hor64-con, AluOp-lsh-con, AluOp-mod-con, AluOp-mov-con, AluOp-mul-con, AluOp-neg-con, AluOp-or-con, AluOp-rsh-con, AluOp-sdiv-con, AluOp-shmul-con, AluOp-smod-con, AluOp-sub-con, AluOp-uhmul-con, AluOp-xor-con, EndianKind, EndianKind-be16-con, EndianKind-be32-con, EndianKind-be64-con, EndianKind-cases_on, EndianKind-le16-con, EndianKind-le32-con, EndianKind-le64-con, Insn-alu32_imm-con, Insn-alu32_reg-con, Insn-alu64_imm-con, Insn-alu64_reg-con, Insn-call_imm-con, Insn-call_reg-con, Insn-call_syscall-con, Insn-endian-con, Insn-exit-con, Insn-ja-con, Insn-jcc32_imm-con, Insn-jcc32_reg-con, Insn-jcc64_imm-con, Insn-jcc64_reg-con, Insn-lddw-con, Insn-ldx-con, Insn-slots, Insn-st_imm-con, Insn-stx-con, JmpCond, JmpCond-eq-con, JmpCond-ge-con, JmpCond-gt-con, JmpCond-le-con, JmpCond-lt-con, JmpCond-ne-con, JmpCond-set-con, JmpCond-sge-con, JmpCond-sgt-con, JmpCond-sle-con, JmpCond-slt-con, LeanSvmJit-Sbpf-Insn, LeanSvmJit-Sbpf-Insn-cases_on, LeanSvmJit-Sbpf-Insn-coded, MemWidth, MemWidth-b1-con, MemWidth-b2-con, MemWidth-b4-con, MemWidth-b8-con, MemWidth-bytes, VerifiedProgram, Version, Version-enable_pqr, Version-explicit_sign_ext, Version-manual_stack_frame_bump, Version-stack_frame_gaps, Version-swap_sub_imm, jump_target_pc, read_u16_le, read_u32_le, read_u64_le
+from std.Path use ◌≡◌
+from ml.LeanSvmJit.SbpfSem use CallFrame, CallFrame-coded, ExitCode-access_violation-con, ExitCode-call_depth_exceeded-con, ExitCode-div_by_zero_or_overflow-con, ExitCode-execution_overrun-con, ExitCode-invalid_call_target-con, ExitCode-ok-con, ExitCode-out_of_compute-con, GuestMem, GuestMem-load, GuestMem-store, StepOutcome, StepOutcome-cont, StepOutcome-cont-con, StepOutcome-halt, StepOutcome-halt-con, SyscallHandler, VmState, VmState-get_reg, VmState-mk, VmState-set_reg, eval_alu32, eval_alu64, eval_endian, eval_jcc32, eval_jcc64, inst_inhabited_call_frame, sext32_to64, step_insn-match_1, step_insn-match_3, step_insn-match_5, step_insn-match_7, step_insn-match_9
+
+abbrev pub step-body : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (x : Option {0} LeanSvmJit-Sbpf-Insn) → StepOutcome
+step-body prog sys st x =
+  let s1 = ◌≥ᵖ◌ {0} {α = ℕ} ⦃i = inst_le_nat⦄ in
+  let s2 = Array-get!internal {0} {α = Option {0} LeanSvmJit-Sbpf-Insn} ⦃cα = Option-coded {0} {α = LeanSvmJit-Sbpf-Insn}
+  ⦃cα = LeanSvmJit-Sbpf-Insn-coded⦄⦄ ⦃i1 = inst_inhabited_option {0} {α = LeanSvmJit-Sbpf-Insn}⦄ in
+  let s3 : Int64 = Int64-sub st.cu (Int64-of_nat 1) in
+  let s4 : VmState = record { regs = st.regs; pc = st.pc; cu = s3; frames = st.frames; mem = st.mem } in
+  let s5 : StepOutcome = StepOutcome-halt-con ExitCode-div_by_zero_or_overflow-con s4 in
+  let s6 : StepOutcome = StepOutcome-halt-con ExitCode-access_violation-con s4 in
+  let s7 : ℕ = Array-size {0} {α = CallFrame} st.frames in
+  let s8 : ℕ = Nat-add s7 1 in
+  let s9 = ite {0} {α = StepOutcome} (s1 s8 64) ⦃h = Nat-dec_le 64 s8⦄ in
+  let s10 : StepOutcome = StepOutcome-halt-con ExitCode-call_depth_exceeded-con s4 in
+  let s11 : UInt8 = UInt8-of_nat 10 in
+  let s12 : UInt64 = VmState-get_reg s4 s11 in
+  let s13 : Bool = Version-manual_stack_frame_bump prog.version in
+  let s14 : Bool = Version-stack_frame_gaps prog.version in
+  let s15 : VmState = VmState-set_reg s4 s11 (UInt64-add s12 (ite {0} {α = UInt64} (Eqᵖ {0} Bool s13 true) ⦃h = inst_decidable_eq_bool
+  s13 true⦄ (UInt64-of_nat 0) (ite {0} {α = UInt64} (Eqᵖ {0} Bool s14 true) ⦃h = inst_decidable_eq_bool s14
+  true⦄ (UInt64-of_nat 8192) (UInt64-of_nat 4096)))) in
+  let s16 : Int64 = s15.cu in
+  let s17 : GuestMem = s15.mem in
+  let s18 : UInt64 = UInt64-of_nat 4294967296 in
+  let s19 : StepOutcome = StepOutcome-halt-con ExitCode-invalid_call_target-con s4 in
+  let s20 : CallFrame = Array-back! {0} {α = CallFrame} ⦃cα = CallFrame-coded⦄ ⦃i1 = inst_inhabited_call_frame⦄
+  st.frames in
+  let s21 : VmState = VmState-set_reg (VmState-set_reg (VmState-set_reg (VmState-set_reg (VmState-set_reg s4 (UInt8-of_nat
+  6) s20.saved_r6) (UInt8-of_nat 7) s20.saved_r7) (UInt8-of_nat 8) s20.saved_r8) (UInt8-of_nat 9) s20.saved_r9)
+  s11 s20.saved_r10 in
+  ite {0} {α = StepOutcome} ((inst_le_int64).le st.cu (Int64-of_nat 0)) ⦃h = Int64-dec_le st.cu (Int64-of_nat
+  0)⦄ (StepOutcome-halt-con ExitCode-out_of_compute-con st) (ite {0} {α = StepOutcome} (s1 st.pc prog.num_slots)
+  ⦃h = Nat-dec_le prog.num_slots st.pc⦄ (StepOutcome-halt-con ExitCode-execution_overrun-con st) (step_insn-match_9 {0}
+  (λ _. StepOutcome) x (λ _. StepOutcome-halt-con ExitCode-invalid_call_target-con st) (λ insn.
+  let s22 : ℕ = Nat-add st.pc (Insn-slots insn) in
+  let s23 : Array {0} CallFrame = Array-push {0} {α = CallFrame} ⦃cα = CallFrame-coded⦄ st.frames (record {
+  saved_r6 = VmState-get_reg s4 (UInt8-of_nat 6); saved_r7 = VmState-get_reg s4 (UInt8-of_nat 7); saved_r8 = VmState-get_reg
+  s4 (UInt8-of_nat 8); saved_r9 = VmState-get_reg s4 (UInt8-of_nat 9); saved_r10 = s12; return_pc = s22 }) in
+  step_insn-match_7 {0} (λ _. StepOutcome) insn (λ op dst imm. step_insn-match_1 {0} (λ _. StepOutcome) (eval_alu64
+  prog.version op true (VmState-get_reg s4 dst) (sext32_to64 imm)) (λ _. s5) (λ v.
+  let s24 : VmState = VmState-set_reg s4 dst v in
+  StepOutcome-cont-con (VmState-mk s24.regs s22 s24.cu s24.frames s24.mem))) (λ op dst src. step_insn-match_1 {0}
+  (λ _. StepOutcome) (eval_alu64 prog.version op false (VmState-get_reg s4 dst) (VmState-get_reg s4 src)) (λ _. s5)
+  (λ v.
+  let s24 : VmState = VmState-set_reg s4 dst v in
+  StepOutcome-cont-con (VmState-mk s24.regs s22 s24.cu s24.frames s24.mem))) (λ op dst imm. step_insn-match_1 {0}
+  (λ _. StepOutcome) (eval_alu32 prog.version op true (VmState-get_reg s4 dst) (sext32_to64 imm)) (λ _. s5) (λ v.
+  let s24 : VmState = VmState-set_reg s4 dst v in
+  StepOutcome-cont-con (VmState-mk s24.regs s22 s24.cu s24.frames s24.mem))) (λ op dst src. step_insn-match_1 {0}
+  (λ _. StepOutcome) (eval_alu32 prog.version op false (VmState-get_reg s4 dst) (VmState-get_reg s4 src)) (λ _. s5)
+  (λ v.
+  let s24 : VmState = VmState-set_reg s4 dst v in
+  StepOutcome-cont-con (VmState-mk s24.regs s22 s24.cu s24.frames s24.mem))) (λ k dst.
+  let s24 : VmState = VmState-set_reg s4 dst (eval_endian k (VmState-get_reg s4 dst)) in
+  StepOutcome-cont-con (VmState-mk s24.regs s22 s24.cu s24.frames s24.mem)) (λ dst imm.
+  let s24 : VmState = VmState-set_reg s4 dst imm in
+  StepOutcome-cont-con (VmState-mk s24.regs s22 s24.cu s24.frames s24.mem)) (λ w dst src off. step_insn-match_1 {0}
+  (λ _. StepOutcome) (GuestMem-load st.mem w (UInt64-add (VmState-get_reg s4 src) (Int64-of_int (Int16-to_int off)).to_u_int64))
+  (λ _. s6) (λ v.
+  let s24 : VmState = VmState-set_reg s4 dst v in
+  StepOutcome-cont-con (VmState-mk s24.regs s22 s24.cu s24.frames s24.mem))) (λ w dst src off. step_insn-match_3 {0}
+  (λ _. StepOutcome) (GuestMem-store st.mem w (UInt64-add (VmState-get_reg s4 dst) (Int64-of_int (Int16-to_int
+  off)).to_u_int64) (VmState-get_reg s4 src)) (λ _. s6) (λ mem'. StepOutcome-cont-con (record { regs = st.regs;
+  pc = s22; cu = s3; frames = st.frames; mem = mem' }))) (λ w dst off imm. step_insn-match_3 {0} (λ _. StepOutcome)
+  (GuestMem-store st.mem w (UInt64-add (VmState-get_reg s4 dst) (Int64-of_int (Int16-to_int off)).to_u_int64) (sext32_to64
+  imm)) (λ _. s6) (λ mem'. StepOutcome-cont-con (record { regs = st.regs; pc = s22; cu = s3; frames = st.frames;
+  mem = mem' }))) (λ off. StepOutcome-cont-con (record { regs = st.regs; pc = jump_target_pc st.pc off; cu = s3;
+  frames = st.frames; mem = st.mem })) (λ cond' dst off imm.
+  let s24 : Bool = eval_jcc64 cond' (VmState-get_reg s4 dst) (sext32_to64 imm) in
+  StepOutcome-cont (record { regs = st.regs; pc = ite {0} {α = ℕ} (Eqᵖ {0} Bool s24 true) ⦃h = inst_decidable_eq_bool
+  s24 true⦄ (jump_target_pc st.pc off) s22; cu = s3; frames = st.frames; mem = st.mem })) (λ cond' dst src off.
+  let s24 : Bool = eval_jcc64 cond' (VmState-get_reg s4 dst) (VmState-get_reg s4 src) in
+  StepOutcome-cont (record { regs = st.regs; pc = ite {0} {α = ℕ} (Eqᵖ {0} Bool s24 true) ⦃h = inst_decidable_eq_bool
+  s24 true⦄ (jump_target_pc st.pc off) s22; cu = s3; frames = st.frames; mem = st.mem })) (λ cond' dst off imm.
+  let s24 : Bool = eval_jcc32 cond' (VmState-get_reg s4 dst) (sext32_to64 imm) in
+  StepOutcome-cont (record { regs = st.regs; pc = ite {0} {α = ℕ} (Eqᵖ {0} Bool s24 true) ⦃h = inst_decidable_eq_bool
+  s24 true⦄ (jump_target_pc st.pc off) s22; cu = s3; frames = st.frames; mem = st.mem })) (λ cond' dst src off.
+  let s24 : Bool = eval_jcc32 cond' (VmState-get_reg s4 dst) (VmState-get_reg s4 src) in
+  StepOutcome-cont (record { regs = st.regs; pc = ite {0} {α = ℕ} (Eqᵖ {0} Bool s24 true) ⦃h = inst_decidable_eq_bool
+  s24 true⦄ (jump_target_pc st.pc off) s22; cu = s3; frames = st.frames; mem = st.mem })) (λ tgt. s9 s10 (StepOutcome-cont
+  (VmState-mk s15.regs tgt s16 s23 s17))) (λ hash. step_insn-match_5 {0} (λ _. StepOutcome) (sys hash (record {
+  regs = st.regs; pc = s22; cu = s3; frames = st.frames; mem = st.mem })) StepOutcome-cont StepOutcome-halt) (λ dst.
+  let s24 : UInt64 = VmState-get_reg s4 dst in
+  let s25 : ℕ = UInt64-to_nat (UInt64-sub s24 s18) in
+  let s26 : Bool = bne {0} {α = ℕ} ⦃i1 = inst_b_eq_of_decidable_eq {0} {α = ℕ} ⦃i1 = inst_decidable_eq_nat⦄⦄
+  (Nat-mod s25 8) 0 in
+  let s27 : ℕ = Nat-div s25 8 in
+  let s28 : Bool = Bool-or (Nat-ble prog.num_slots s27) (Option-is_none {0} {α = LeanSvmJit-Sbpf-Insn} (s2 prog.insns
+  s27)) in
+  ite {0} {α = StepOutcome} ((inst_ltu_int64).lt s24 s18) ⦃h = UInt64-dec_lt s24 s18⦄ s19 (ite {0} {α = StepOutcome}
+  (Eqᵖ {0} Bool s26 true) ⦃h = inst_decidable_eq_bool s26 true⦄ s19 (ite {0} {α = StepOutcome} (Eqᵖ {0}
+  Bool s28 true) ⦃h = inst_decidable_eq_bool s28 true⦄ s19 (s9 s10 (StepOutcome-cont (VmState-mk s15.regs s27
+  s16 s23 s17)))))) (λ _. ite {0} {α = StepOutcome} (◌>ᵖ◌ {0} {α = ℕ} ⦃i = inst_lt_nat⦄ s7 0) ⦃h = Nat-dec_lt
+  0 s7⦄ (StepOutcome-cont (record { regs = s21.regs; pc = s20.return_pc; cu = s21.cu; frames = Array-pop {0} {α = CallFrame}
+  ⦃cα = CallFrame-coded⦄ st.frames; mem = s21.mem })) (StepOutcome-halt-con ExitCode-ok-con s4)))))
+
