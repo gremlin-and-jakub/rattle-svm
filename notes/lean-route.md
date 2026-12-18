@@ -59,3 +59,33 @@ Lean 4.35.0 project in an ignored work folder (`native/lean-route/work/spec`):
 Open, in order: what the native-code answers are; whether `eps` can be avoided or must be a `P` entry;
 how `UInt64` and `ByteArray` appear (`ml.Init.Prelude.UInt64` is a translated type); whether the
 translated library mounts into a Rattle crate once the bootstrap is done.
+
+### Axioms, native answers and types (2026-12-18, later)
+
+- **The axioms come from the specification, not the translation.** In Lean, `#print axioms` on every
+  root (`evalAlu64`, `stepInsn`, `runFuel`, `decodeAt`, `verifyProgram`, `parseElf`) gives
+  `propext, Classical.choice, Quot.sound`: Lean's standard axioms. In AnTT, `Classical.choice` is
+  `ml.Base.Choice.eps` and the classical reading of propositions is `Prim.Axiom.lem`. Rattle's
+  `antt/mathlib/TRUST.md` argues `eps` adds nothing to propositions that don't name it, but says this is
+  an argument, not a checked proof; no published model covers AnTT with `lem` and `ac`.
+- **"Took an answer from native code"** is AnTT's kernel with native naturals: arithmetic on numerals is
+  done by Rust code and not compared with the definitions (TRUST.md, first item). Rattle's own proofs
+  rely on the same thing (clauses see `u64` as native ℕ), so it is part of ledger row R2, not new.
+- **Types.** `UInt64` is `record { to_bit_vec : BitVec 64 }`, `BitVec w` is `record { to_fin : Fin (2^w) }`,
+  `Fin n` is `record { val : ℕ; is_lt : val < n }`. So a Rattle `u64` (a native natural below 2^64)
+  corresponds to `x.to_bit_vec.to_fin.val`: a projection one way, wrapping the other. `ByteArray` is
+  `record { data' : Array UInt8 }` over the translated `List`, so a byte slice needs a list map and
+  lemmas on it.
+
+### First binding lemmas (`native/binding`)
+
+A project mounting the translated library as `ml` checks; the lemmas, checked from clean
+(`antt check --no-cache src`: 4 of 4 admitted, 1.5 s, 116 dependency modules re-elaborated):
+
+- `Nat-mod_native`: Lean's `%` on naturals, as translated, equals AnTT's native `%`.
+- `add64-some`: for every version and operand form, the spec's `evalAlu64` on add64 returns
+  `some (UInt64-add a b)` (by `refl`).
+- `add64-val`: the value of that sum is `(a + b) % 2^64` on naturals.
+
+They rest on `lem` and `eps`, both inherited from the spec as above. Whether those become ledger
+entries is the owner's call; see `notes/STATE.md`.

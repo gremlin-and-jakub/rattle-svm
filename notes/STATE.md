@@ -52,7 +52,9 @@ phase suite                  pass / total                   reference
 - Step 5: exprc read; building it waits for the bootstrap.
 - Step 6: the specification itself translates: both lean-svm-jit files compile unchanged under
   Lean 4.35.0, and the translation of the whole semantics passes both kernels (2338 of 2338),
-  resting on `lem` and a choice axiom `eps` (`notes/lean-route.md`). Binding to Rattle not tried yet.
+  resting on `lem` and a choice axiom `eps`, both of which Lean itself reports the spec uses
+  (`Classical.choice`). AnTT binding lemmas for add64 check from clean (`native/binding`, 1.5 s).
+  A Rattle contract against them waits for the bootstrap.
 - Step 6 groundwork: the translator works end to end on our own small Lean file (`native/lean-route`,
   `notes/lean-route.md`), with a caveat: the output rests on excluded middle.
 - Step 7 groundwork: SBPFv3 chosen; semantics read from solana-sbpf 0.27.0; a hand-written AnTT spec
@@ -61,14 +63,17 @@ phase suite                  pass / total                   reference
 
 ## Next
 
-1. Step 6: understand the native-code answers and the `eps` axiom in the translation; then, after the
-   bootstrap, bind one Rattle ALU function to the translated `evalAlu64`.
-2. When the bootstrap ends: smoke test, x86 model, exprc (steps 3 and 5).
+1. After the bootstrap: a Rattle `add64` with a contract stated through `native/binding` against the
+   translated `evalAlu64` (step 6), then smoke test, x86 model, exprc (steps 3 and 5).
+2. Meanwhile: commit the translated output to `spec/` with its reproduction commands and a NOTICE entry.
 
 ## For the owner
 
 - `protected:` commit awaiting review: the follow-up's `referee/score.sh` and `referee/README.md`
   (the ratchet guard), unchanged from the follow-up.
+- Decision for the owner, before a contract relies on the translated spec: it rests on `lem` and
+  `eps` (Lean's `Classical.choice`), which come from lean-svm-jit's own use of Lean's standard
+  axioms, not from this project. Proposed: record them as inherited `T`/`S` rows, not `P` rows.
 - Reminder: `docs/OWNER.md` recommends a ruleset on `main` that blocks force pushes and deletions.
   Only the owner can set it.
 - The handoff's fences arrived as seven tildes while its unpack script expects eight. A copy was

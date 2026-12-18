@@ -1,0 +1,45 @@
+-- Binding between Rattle's view of a u64 (a native natural below 2^64) and the translated
+-- lean-svm-jit specification (the `ml` library), for the add64 instruction.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌^◌
+from ml.Base.Data use Bool, false, true
+from ml.Base.Explicit use El
+from ml.Base.Nat use Nat-add, Nat-ble, Nat-mod_core, Nat-pow
+from ml.Base.NatLaws use Nat-add_native, Nat-pow_native, lt_of_not_ble
+from ml.Init.Data.UInt.Basic use UInt64-add
+from ml.Init.Prelude use Bool-Reflectsᵖ, Nat-Leᵖ, Nat-dec_le, Nat-mod, Option, Option-some-con, UInt64
+from ml.LeanSvmJit.Sbpf use AluOp-add-con, Version
+from ml.LeanSvmJit.SbpfSem use eval_alu64
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+use native.Nat as L
+
+-- Lean's `%` on naturals, as translated, is AnTT's native `%`.
+pub Nat-mod_native : (a n : ℕ) → Nat-mod a n ≡ a % n
+Nat-mod_native zero n = sym (L.zero-mod n)
+Nat-mod_native (suc x) n = go (Nat-ble n (suc x)) (Nat-dec_le n (suc x)).reflects_decide.out refl
+  where
+    go : (b : Bool) (p : El (Bool-Reflectsᵖ b (Nat-Leᵖ n (suc x))))
+        → Nat-ble n (suc x) ≡ b
+        → (elim b as (λ t. El (Bool-Reflectsᵖ t (Nat-Leᵖ n (suc x))) → ℕ)
+            [ false ↦ λ _. suc x | true ↦ λ _. Nat-mod_core (suc x) n ]) p ≡ suc x % n
+    go false p e = sym (L.mod-eq_of_lt (lt_of_not_ble n (suc x) e))
+    go true p e = refl
+
+-- The natural number a translated `UInt64` stands for. A Rattle clause sees a `u64` as exactly
+-- this: a native natural below 2^64.
+abbrev pub val : UInt64 → ℕ
+val x = x.to_bit_vec.to_fin.val
+
+-- In the specification, add64 never fails: for every sBPF version and for both the register and
+-- the immediate form, `evalAlu64` returns `some` of Lean's `UInt64` addition of its operands.
+pub add64-some : (v : Version) (imm : Bool) (a b : UInt64)
+    → eval_alu64 v AluOp-add-con imm a b ≡ Option-some-con (UInt64-add a b)
+add64-some v imm a b = refl
+
+-- That sum stands for (a + b) mod 2^64 on naturals, which is what a Rattle contract over u64
+-- states for wrapping addition.
+pub add64-val : (a b : UInt64) → val (UInt64-add a b) ≡ (val a + val b) % 2 ^ 64
+add64-val a b =
+    Nat-mod_native (Nat-add (val a) (val b)) (Nat-pow 2 64)
+    ∙ ap (λ z. z % Nat-pow 2 64) (Nat-add_native (val a) (val b) ∙ L.add_comm (val b) (val a))
+    ∙ ap (λ m. (val a + val b) % m) (Nat-pow_native 2 64)
