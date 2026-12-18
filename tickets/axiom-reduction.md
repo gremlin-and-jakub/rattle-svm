@@ -1,9 +1,9 @@
 # axiom-reduction
 
-Status: open
-Owner: none
-Claimed: none
-Branch: main
+Status: claimed
+Owner: gremlin-and-jakub
+Claimed: 2026-12-19
+Branch: ticket/axiom-reduction
 Phase: research
 
 ## What
