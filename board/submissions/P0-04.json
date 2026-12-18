@@ -1,0 +1,24 @@
+{
+  "id": "P0-04",
+  "context": "5fce566d6b265a2ec7d932936630c4c6ebd8a52aa7f5ba88dc7094b2a422572e",
+  "state": "submitted",
+  "commit": "5053440a0b7d9c17b76e0aaa3c8783327c4c179d",
+  "summary": "Machine-state and memory lemmas against the committed translation, in native/binding (modules Bits, Load, Bytes, Store, Region, Regs, State). Bitwise: Nat-lor_native and Nat-land_native (translated |||, &&& are native bit_or, bit_and). Little-endian load: Load.u64-le, for any ByteArray b and index i, val (readU64LE b i) = sum b[i+j]*2^(8j), j<8. Exact store footprint (writeBytesLE .b8, stxdw): Store.write8-size (size kept), write8-outside (every byte outside [off,off+8) unchanged, in range or not), write8-inside (off+8 <= size: byte off+i = (v / 2^(8i)) mod 2^8), store-load (off+8 <= size: readU64LE after the store returns v). Regions: offset-some/below/over (offsetOf's three cases); load8-stack/input/heap/rodata/none (first match in that order); store8-stack/input/heap, store8-*-ro (read-only first match fails at once, no fall-through), store8-none (rodata never tried); successful access end to end: stack-store-ok and stack-store-load; bounds failure end to end: load8-oob and store8-oob. State relation: State.StateRel (11 registers one for one, same pc, two's-complement bits of the signed Int64 cu, no call frames, four regions related by start, writable, size and every byte); reg-read, reg-write, state-set-reg; cu-test-zero/neg/pos (the spec's cu <= 0 test via Lean's Int64.toInt, toint-lo/hi), cu-charge, state-charge; rel-off-some/below/over, rel-load, rel-store (offsetOf, ldxdw's read and stxdw's write through the relation, against any implementation byte list meeting the footprint). Two consumers of shared lemmas: Load.u64-le and Bytes.get-nth are used by both Store.store-load and State.rel-load; Store.sum8-congr by both as well.",
+  "checks": [
+    "antt check --no-cache src in native/binding at 5053440: exit 0, 11 modules, 182 of 182 declarations, 1.4 s",
+    "axiom audit (antt print --standalone, each public declaration of Bits/Load/Bytes/Store/Region/Regs/State at 5053440): 84 reach Prim.Axiom.lem only, 11 reach none; none reaches ac or eps",
+    "tools/run-logged.sh svm-clean-p004b: bazel clean --expunge && bazel build //:svm in native/svm at 5053440, dirty=no: status 0, 141 s",
+    "an earlier clean build at 8a85f10 (svm-clean-p004) exited 1: 'svm_logic.sources.hashes declares another logic; Binding differs', because the worker edited native/binding while it ran; rerun untouched as above",
+    "spec/translate.sh --verify at 5053440: exit 0, 'spec/translated matches a fresh translation', 22 s",
+    "python3 -B -m unittest discover -s tools/phase0 -p 'test_*.py': OK",
+    "referee/score.sh --ratchet: exit 0"
+  ],
+  "artifacts": [
+    "native/binding/src/{Bits,Load,Bytes,Store,Region,Regs,State}.antt and the table in native/binding/README.md (plain statement of each lemma)",
+    "native/svm/bazel-bin/svm.theorem sha256 1503858813db347558e86fce6d499857258fdaaea39ccb2fdc79971b0acef11c (local build output, not committed)",
+    "native/svm/bazel-bin/svm.typing sha256 a9a6c9b05d0206515c255553b009ed287efe961c2857f479d73225b6fd2aa679",
+    "docs/PLAYBOOK.md entries: byte-level proofs and the state relation"
+  ],
+  "limitations": "Width 8 only (ldxdw/stxdw); widths 1, 2 and 4 are not covered. The state relation assumes no call frames, which holds for the spike's opcodes but is a precondition, not a theorem about calls. The implementation side is modelled by Binding's own native-\u2115 list functions (len, at, put); linking them to Rattle's clause view of the Rust implementation is P0-05 work, and nothing here relates an executable. The CU relation is stated on the two's-complement bits; a lemma from Rattle's i64 (std \u2124) to those bits is not yet written. No Rattle function in this card: these are AnTT lemmas over the translated spec, checked by antt and inside the svm crate's logic. The svm library build has no verdict file (Rattle lists axioms only for binaries), so the crate-level reached-axiom set is not reported; the per-declaration audit above is. The translated spec rests on inherited T1-T4; Rattle is a research preview.",
+  "cost": "About 220 agent minutes across 5 cost rows (bitwise-or, le-load, le-store, regions, state-rel): 149 obligations, 36 attempts; clean binding check 1.4 s, clean svm build 141 s."
+}
