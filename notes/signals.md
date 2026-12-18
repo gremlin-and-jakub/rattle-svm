@@ -43,3 +43,11 @@ for the relay are appended here and pushed, newest last, using the issue's first
 - Watcher: manual polls succeed; scheduled cron unavailable (crontab denied); session fallback in use.
 - Limit: one step; Encodes is a premise; no Rattle implementation of the model yet.
 - Next: P0-06, lift step-ok to runFuel with fuel stability.
+
+[WORKER] PROGRESS | P0-06 | e0451c1
+- Binding.Run (checked from clean, 394 of 394): run-ok (runFuel and the model's mrun give related
+  outcomes for every fuel, by induction over step-ok); fuel-stable (for related states every two fuels
+  above the remaining budget give the spec the same outcome); meas-tonat (that budget is the spec's
+  Int.toNat (Int64.toInt cu)); spike-run (both, at fuel toNat cu + 1). Two new negative controls refused.
+- Not yet: the Rattle implementation of the model, a binary, a verdict, observables and I/O. Not submitted.
+- Next: Rattle step/run functions with contracts against Binding.Model, in native/svm.

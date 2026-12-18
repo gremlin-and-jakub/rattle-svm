@@ -94,7 +94,8 @@ phase suite                  pass / total                   reference
 
 ## Next
 
-1. P0-06, lift `step-ok` to a run: iterate over `runFuel` with fuel ≥ toNat(cu) + 1 and fuel
+1. P0-06: `Binding.Run` (e0451c1) has run-ok, fuel-stable, meas-tonat, spike-run. Next the Rattle
+   implementation and binary. Originally: iterate over `runFuel` with fuel ≥ toNat(cu) + 1 and fuel
    stability (notes/spike-theorem.md); preserve zero frames from an empty start; bind final
    observations. Open from P0-05: derive `Encodes` from `verifyProgram v3` (admission, static
    checks: r10 writes, jump bounds), and a Rattle implementation of `Model.mstep`/`mdecode` with
