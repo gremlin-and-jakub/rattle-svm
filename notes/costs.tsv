@@ -18,3 +18,4 @@
 2026-12-19	phase0-engine-plan	0	3237c14	0	1	18	n/a	planning and diagnostics only, approx. effort since claim, one initial 20-test offline suite (0.175s), no Rattle check
 2026-12-19	binding-word	0	3237c14	5	3	20	1.2	UInt64-ext via El-prop and is_prop→PathP (reusable for every record with a proof field), ofNat bridges, add64-word: the lemma the Rattle add64 contract will cite
 2026-12-19	binding-word-reuse	0	3237c14	0	1	8	1.25	Review pointed to UInt64-to_nat-inj in the translation; swapped it in for my hand proof of UInt64-ext; same axioms (lem), same check time; playbook entry on searching translated lemma files first
+2026-12-19	v3-census	0	3237c14	0	1	20	n/a	Reproduced the Firedancer v3 census (0 of 126 rows eligible), recorded runner observations and a separate comparison plan; non-proof work
