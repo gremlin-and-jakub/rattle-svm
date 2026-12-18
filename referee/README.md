@@ -9,7 +9,7 @@ The referee decides what counts as progress. It is deliberately mechanical.
 | `check-host.sh` | Checks the machine against Rattle's build requirements |
 | `targets.tsv` | The fixture suites, in ladder order, with the counts the Asymmetric Research model reports, for reference |
 | `score.sh` | Prints the scoreboard; `--ratchet` fails if any metric is worse than the recorded floor |
-| `ratchet.tsv` | The recorded floor. Written only by `score.sh --update-ratchet` |
+| `ratchet.tsv` | The recorded floor. Written only by `score.sh`, never by hand |
 | `results/` | Result files from the referee's own run. Not committed |
 
 ## What exists today
@@ -25,5 +25,5 @@ The part that runs the implementation: rebuild from a clean state with no import
 - Every result file names the Rattle commit it was produced with (`rattle=<commit>`). The scoreboard treats a result from any commit other than the active one in `PINS` as stale, and the ratchet fails on stale proofs.
 - Results come from a clean rebuild by the referee. A result file written by a worker does not count.
 - Checked proofs count only when the check started from clean.
-- The ratchet moves up only after the owner accepts a change.
+- `score.sh --update-ratchet` raises the floor after a clean run and refuses to lower it. Lowering takes `--lower-ratchet` and is the owner's decision.
 - Fixture totals come from the fixtures at run time. The counts in `targets.tsv` are another project's reports, kept as a reference point.

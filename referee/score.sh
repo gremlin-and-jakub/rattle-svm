@@ -3,7 +3,10 @@
 #
 #   referee/score.sh                  print the scoreboard
 #   referee/score.sh --ratchet        exit 1 if any metric is worse than referee/ratchet.tsv
-#   referee/score.sh --update-ratchet record the current scores as the new floor
+#   referee/score.sh --update-ratchet record the current scores as the new floor;
+#                                     refuses if that would lower any of it
+#   referee/score.sh --lower-ratchet  record the current scores even where they are lower.
+#                                     For the owner only.
 #
 # The scoreboard only reads result files. It never runs the implementation itself.
 # Result files must come from the referee's own clean rebuild, never from a worker.
@@ -32,8 +35,8 @@ ledger="$root/ledger/TRUST.md"
 mode="${1:-show}"
 
 case "$mode" in
-  show|--ratchet|--update-ratchet) ;;
-  *) echo "usage: $0 [--ratchet | --update-ratchet]" >&2; exit 2 ;;
+  show|--ratchet|--update-ratchet|--lower-ratchet) ;;
+  *) echo "usage: $0 [--ratchet | --update-ratchet | --lower-ratchet]" >&2; exit 2 ;;
 esac
 
 active="$(awk '$1 == "rattle" {print $3}' "$root/PINS")"
@@ -106,40 +109,65 @@ done < "$targets"
 
 printf 'ledger_project\t%s\n' "$ledger_project" >> "$current"
 
-if [ "$mode" = "--update-ratchet" ]; then
-  { echo "# Floor for every metric. Written by: referee/score.sh --update-ratchet"
+[ "$mode" = "show" ] && exit 0
+
+# Compare the current scores with the recorded floor. Prints one line per metric
+# that is worse and leaves their number in $regressions.
+regressions=0
+compare_with_floor() {
+  regressions=0
+  if [ -f "$ratchet" ]; then
+    while read -r name floor; do
+      case "$name" in ''|'#'*) continue ;; esac
+      now="$(awk -v n="$name" '$1 == n {print $2}' "$current")"
+      now="${now:-0}"
+      if [ "$name" = "ledger_project" ]; then
+        if [ "$now" -gt "$floor" ]; then
+          echo "REGRESSION  ledger_project rose from $floor to $now"
+          regressions=$((regressions + 1))
+        fi
+      elif [ "$now" -lt "$floor" ]; then
+        echo "REGRESSION  $name fell from $floor to $now"
+        regressions=$((regressions + 1))
+      fi
+    done < "$ratchet"
+  fi
+  case "$proofs" in
+    FAILING) echo "REGRESSION  proofs are failing"; regressions=$((regressions + 1)) ;;
+    stale*)  echo "REGRESSION  proofs have not been checked under the active Rattle commit"; regressions=$((regressions + 1)) ;;
+  esac
+}
+
+write_ratchet() {
+  { echo "# Floor for every metric. Written by: referee/score.sh $mode"
     echo "# Suites may not fall below these pass counts; ledger_project may not rise above its value."
     echo "# Recorded under Rattle commit $active"
     cat "$current"
   } > "$ratchet"
   echo "ratchet updated: $ratchet"
-  exit 0
-fi
+}
 
-if [ "$mode" = "--ratchet" ]; then
-  if [ ! -f "$ratchet" ]; then
-    echo "no ratchet file yet; nothing to compare against"
-    exit 0
-  fi
-  regressions=0
-  while IFS=$'\t' read -r name floor; do
-    case "$name" in ''|'#'*) continue ;; esac
-    now="$(awk -F'\t' -v n="$name" '$1 == n {print $2}' "$current")"
-    now="${now:-0}"
-    if [ "$name" = "ledger_project" ]; then
-      if [ "$now" -gt "$floor" ]; then
-        echo "REGRESSION  ledger_project rose from $floor to $now"
-        regressions=$((regressions + 1))
-      fi
-    elif [ "$now" -lt "$floor" ]; then
-      echo "REGRESSION  $name fell from $floor to $now"
-      regressions=$((regressions + 1))
+case "$mode" in
+  --ratchet)
+    if [ ! -f "$ratchet" ]; then
+      echo "no ratchet file yet; nothing to compare against"
+      exit 0
     fi
-  done < "$ratchet"
-  case "$proofs" in
-    FAILING) echo "REGRESSION  proofs are failing"; regressions=$((regressions + 1)) ;;
-    stale*)  echo "REGRESSION  proofs have not been checked under the active Rattle commit"; regressions=$((regressions + 1)) ;;
-  esac
-  if [ "$regressions" -gt 0 ]; then exit 1; fi
-  echo "ratchet holds"
-fi
+    compare_with_floor
+    if [ "$regressions" -gt 0 ]; then exit 1; fi
+    echo "ratchet holds"
+    ;;
+  --update-ratchet)
+    compare_with_floor
+    if [ "$regressions" -gt 0 ]; then
+      echo "refusing: this would lower the floor. Only the owner lowers it, with --lower-ratchet." >&2
+      exit 1
+    fi
+    write_ratchet
+    ;;
+  --lower-ratchet)
+    compare_with_floor
+    if [ "$regressions" -gt 0 ]; then echo "lowering the floor for the metrics above"; fi
+    write_ratchet
+    ;;
+esac
