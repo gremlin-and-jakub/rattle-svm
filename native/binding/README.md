@@ -12,3 +12,18 @@ check from clean, with `vendor/rattle` at its pin and AnTT's release build:
 
 These are AnTT results, not yet a Rattle contract: a Rattle function whose contract is stated with
 these definitions waits for the Rattle bootstrap.
+
+## What is proved (Rattle 3237c14; `antt check --no-cache src`: 13 of 13, about 1.5 s)
+
+| Lemma | Plain language | Axioms it rests on |
+|---|---|---|
+| `Nat-mod_native` | Lean's `%` on naturals, translated, is native `%` | lem |
+| `le_native` | Lean's `≤` on naturals, translated, gives native `≤` | lem |
+| `val-lt` | every translated `UInt64` stands for a natural below 2^64 | lem |
+| `add64-some` | the spec's add64 returns `some (a + b)`, every version and form | lem, eps |
+| `add64-val` | that sum is `(a + b) % 2^64` | lem |
+| `sub64-reg`, `sub64-imm-v0`..`v3` | sub64 returns `some (a - b)`, except the immediate form of v2, which returns `some (imm - dst)` | lem, eps |
+| `sub64-val` | Lean's `UInt64` subtraction is `(a + 2^64 - b) % 2^64`, Rattle's wrapping form | lem |
+| `mov64-some` | mov64 returns `some src`, every version and form | lem, eps |
+
+"Axioms it rests on" is from `antt print --standalone src/Alu.antt NAME`. No lemma reaches `ac`.

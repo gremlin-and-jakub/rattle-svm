@@ -20,5 +20,8 @@ in `notes/` explains why a given use cannot be removed.
 
 ## Notes
 
-The add64 binding (`native/binding`) rests on `lem` and `eps`, though its proof is a computation.
+Per declaration (`antt print --standalone FILE NAME`, 2026-12-18): no binding lemma reaches `ac`;
+the arithmetic lemmas rest on `lem` only (the translation's encoding of propositions); lemmas that
+mention `eval_alu64` also rest on `eps`. A first step: find which part of the spec module brings `eps`
+into `eval_alu64`'s closure.
 Owner decision 2026-12-18 (`notes/owner-decisions.md`).

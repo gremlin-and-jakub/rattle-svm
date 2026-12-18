@@ -1,14 +1,15 @@
 -- Binding between Rattle's view of a u64 (a native natural below 2^64) and the translated
 -- lean-svm-jit specification (the `ml` library), for the add64 instruction.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌^◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌, ◌^◌
 from ml.Base.Data use Bool, false, true
-from ml.Base.Explicit use El
-from ml.Base.Nat use Nat-add, Nat-ble, Nat-mod_core, Nat-pow
-from ml.Base.NatLaws use Nat-add_native, Nat-pow_native, lt_of_not_ble
-from ml.Init.Data.UInt.Basic use UInt64-add
+from ml.Base.Cases use void
+from ml.Base.Explicit use El, ¬ᵖ_elim
+from ml.Base.Nat use Nat-add, Nat-ble, Nat-mod_core, Nat-pow, Nat-sub
+from ml.Base.NatLaws use Nat-add_native, Nat-pow_native, Nat-sub_native, le_of_ble, lt_of_not_ble
+from ml.Init.Data.UInt.Basic use UInt64-add, UInt64-sub
 from ml.Init.Prelude use Bool-Reflectsᵖ, Nat-Leᵖ, Nat-dec_le, Nat-mod, Option, Option-some-con, UInt64
-from ml.LeanSvmJit.Sbpf use AluOp-add-con, Version
+from ml.LeanSvmJit.Sbpf use AluOp-add-con, AluOp-mov-con, AluOp-sub-con, Version, Version-v0-con, Version-v1-con, Version-v2-con, Version-v3-con
 from ml.LeanSvmJit.SbpfSem use eval_alu64
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 use native.Nat as L
@@ -24,6 +25,14 @@ Nat-mod_native (suc x) n = go (Nat-ble n (suc x)) (Nat-dec_le n (suc x)).reflect
             [ false ↦ λ _. suc x | true ↦ λ _. Nat-mod_core (suc x) n ]) p ≡ suc x % n
     go false p e = sym (L.mod-eq_of_lt (lt_of_not_ble n (suc x) e))
     go true p e = refl
+
+-- Lean's `≤` on naturals, as translated, gives AnTT's native `≤`.
+pub le_native : (n m : ℕ) → El (Nat-Leᵖ n m) → n ≤ m
+le_native n m h = go (Nat-ble n m) (Nat-dec_le n m).reflects_decide.out refl
+  where
+    go : (b : Bool) → El (Bool-Reflectsᵖ b (Nat-Leᵖ n m)) → Nat-ble n m ≡ b → n ≤ m
+    go false r e = void (n ≤ m) (¬ᵖ_elim (Nat-Leᵖ n m) r h)
+    go true r e = le_of_ble n m e
 
 -- The natural number a translated `UInt64` stands for. A Rattle clause sees a `u64` as exactly
 -- this: a native natural below 2^64.
@@ -43,3 +52,39 @@ add64-val a b =
     Nat-mod_native (Nat-add (val a) (val b)) (Nat-pow 2 64)
     ∙ ap (λ z. z % Nat-pow 2 64) (Nat-add_native (val a) (val b) ∙ L.add_comm (val b) (val a))
     ∙ ap (λ m. (val a + val b) % m) (Nat-pow_native 2 64)
+
+-- Every translated `UInt64` stands for a natural below 2^64.
+pub val-lt : (x : UInt64) → val x < 2 ^ 64
+val-lt x = rw (sym (Nat-pow_native 2 64)) (le_native (suc (val x)) (Nat-pow 2 64) x.to_bit_vec.to_fin.is_lt.out)
+
+-- In the specification, sub64 never fails. In the register form, and in the immediate form of sBPF
+-- versions 0, 1 and 3, it computes dst - src (or dst - imm); in the immediate form of version 2 alone
+-- (SIMD-0174's `swapSubImm`, which v3 does not keep) it computes imm - dst.
+pub sub64-reg : (v : Version) (a b : UInt64) → eval_alu64 v AluOp-sub-con false a b ≡ Option-some-con (UInt64-sub a b)
+sub64-reg v a b = refl
+
+pub sub64-imm-v0 : (a b : UInt64) → eval_alu64 Version-v0-con AluOp-sub-con true a b ≡ Option-some-con (UInt64-sub a b)
+sub64-imm-v0 a b = refl
+
+pub sub64-imm-v1 : (a b : UInt64) → eval_alu64 Version-v1-con AluOp-sub-con true a b ≡ Option-some-con (UInt64-sub a b)
+sub64-imm-v1 a b = refl
+
+pub sub64-imm-v2 : (a b : UInt64) → eval_alu64 Version-v2-con AluOp-sub-con true a b ≡ Option-some-con (UInt64-sub b a)
+sub64-imm-v2 a b = refl
+
+pub sub64-imm-v3 : (a b : UInt64) → eval_alu64 Version-v3-con AluOp-sub-con true a b ≡ Option-some-con (UInt64-sub a b)
+sub64-imm-v3 a b = refl
+
+-- Lean's `UInt64` subtraction stands for (a + 2^64 - b) mod 2^64, the form of Rattle's wrapping
+-- subtraction on u64.
+pub sub64-val : (a b : UInt64) → val (UInt64-sub a b) ≡ (val a + 2 ^ 64 - val b) % 2 ^ 64
+sub64-val a b =
+    Nat-mod_native (Nat-add (Nat-sub (Nat-pow 2 64) (val b)) (val a)) (Nat-pow 2 64)
+    ∙ ap (λ z. z % Nat-pow 2 64) (Nat-add_native (Nat-sub (Nat-pow 2 64) (val b)) (val a))
+    ∙ ap (λ z. (val a + Nat-sub z (val b)) % z) (Nat-pow_native 2 64)
+    ∙ ap (λ z. (val a + z) % 2 ^ 64) (Nat-sub_native (2 ^ 64) (val b))
+    ∙ ap (λ z. z % 2 ^ 64) (sym (L.add-sub_assoc (L.le_of_lt (val-lt b)) (val a)))
+
+-- In the specification, mov64 never fails and returns its source operand, in both forms.
+pub mov64-some : (v : Version) (imm : Bool) (a b : UInt64) → eval_alu64 v AluOp-mov-con imm a b ≡ Option-some-con b
+mov64-some v imm a b = refl

@@ -29,6 +29,9 @@ Nothing yet.
 - Lean's `ite`/`dite` translate to `dite'`, a case split on the `Decidable` record's `decide` boolean whose branches take a proof. To prove something about it, generalise: a local `go (b : Bool) (p : El (Bool-Reflectsᵖ b c)) → <decide> ≡ b → (elim b as ...) p ≡ ...`, called with `refl`. See `Nat-mod_native` in `native/binding/src/Alu.antt`. (3237c14)
 - Translated `Nat-mod_core`, `Nat-div` and `Nat-mul` are AnTT's native operations by definition; `Nat-add`, `Nat-pow` and `Nat-sub` equal them through `ml.Base.NatLaws` (`Nat-add_native` gives `b + a`, arguments swapped). (3237c14)
 - Lean's `#print axioms` tells whether an axiom in a translation is the source's or the translator's. lean-svm-jit's spec uses `Classical.choice`, which becomes `ml.Base.Choice.eps`. (3237c14)
+- Translated `<` is a record: `x.to_fin.is_lt.out` is the `Nat-Leᵖ (suc v) n` proof inside. To get native `≤`, go through `Nat-dec_le`'s reflection (`le_native` in `native/binding`). (3237c14)
+- `antt print --standalone FILE NAME` lists exactly the axioms one declaration reaches; use it for the per-theorem axiom report. (3237c14)
+- A `TypeMismatch` that says "computing it took more than 200000 steps" is about printing the message, not the check: the two sides really differ. Re-read the definition before raising limits. (3237c14)
 - Translated definitions can depend on `Prim.Axiom.lem` (excluded middle) even when the Lean source is computable. Check the axiom list of anything a contract refers to. (3237c14)
 
 ## sBPF specifics
