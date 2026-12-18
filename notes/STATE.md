@@ -4,12 +4,12 @@ The agent updates this at the end of every session. Keep it short and current. A
 
 | | |
 |---|---|
-| Last updated | 2026-12-19 (repository evidence only, last rig report 2026-12-18) |
+| Last updated | 2026-12-19 (rig session) |
 | Phase | 0 |
-| Current step | Phase 0, confirm bootstrap status on the rig. Step 6 has AnTT bindings, Rattle contract pending |
+| Current step | Phase 0: P0-01, P0-02, P0-03 submitted; P0-04 (state and memory relation) next |
 | Ticket in hand | phase0-feasibility |
 | Active Rattle commit | `3237c1496bb7566637d2bacf51c67d8c984d4e56` (see `PINS`) |
-| Rattle on build rig | Last committed report had stage 1 running. Check the rig before resuming |
+| Rattle on build rig | yes: bootstrapped from scratch at the pin (stages 4 = 5), about 101 min; exit code not captured (unknown). Smoke test, exprc and x86 model pass |
 | lean-svm-jit on build rig | yes: `lake build` at its pin, 84 jobs, 0 warnings, 2 min 20 s |
 | Upstream Rattle has moved | no (checked 2026-12-18) |
 
@@ -42,6 +42,18 @@ phase suite                  pass / total                   reference
 ```
 
 ## Done so far
+
+- 2026-12-19, P0-03: the first Rattle contract against the translated spec. `native/svm`
+  (outside Bazel module mounting `ml` and `Binding`): `#[total] add64`, contract over the translated
+  `evalAlu64` for every version, form and operand pair. `bazel build //:svm` exit 0 after
+  `bazel clean --expunge`, 136 s, at `2025c6b`. Three negative controls. Library theorem only: no
+  binary, verdict or I/O claim yet. [README](../native/svm/README.md).
+- 2026-12-19, P0-01: smoke test (`cat`) exit 0; exprc builds and its compiler's program prints -21;
+  x86 model `build_all.sh` exit 0 and a `--no-cache` AnTT recheck. Evidence in `board/submissions/`.
+- 2026-12-19, P0-02: census reproduced. `instr_test` is Firedancer's 13 files, 2,827 rows; its
+  only v3 file has 0 of 126 rows eligible for the spike. [notes/v3-coverage.md](v3-coverage.md).
+- 2026-12-19: Binding at 20 of 20 (Word: u64/UInt64 bridge, add64-word; Controls).
+  `tools/run-logged.sh` records each long job's exit status.
 
 - Step 1: `referee/check-host.sh` passes (0 failed, 0 warnings).
 - Step 2: `tools/fetch-upstreams.sh`: rattle already at the pin, lean-svm-jit fetched at its pin.
@@ -76,17 +88,17 @@ phase suite                  pass / total                   reference
 
 ## Next
 
-1. Keep the existing `phase0-feasibility` claim. Confirm the running job, its source revision
-   and its real exit status on Ubuntu. Fetch first and integrate safely per [AGENTS.md](../AGENTS.md).
-   Do not restart a build or discard work to reconcile this document.
-2. Read [the board](../board/README.md). Run `python3 -B tools/board.py --json`.
-   Reconcile earlier evidence with P0-01. If the compiler is busy, reproduce P0-02.
-   After the baseline checks, prioritize P0-03, a Rattle add64 contract against translated
-   evalAlu64. Preserve the full [spike statement](spike-theorem.md).
-3. Report the tested SHA, checks, dependencies, cost and limits. Continue within Phase 0.
-   At a stop rule or final checkpoint write the report, push and wait for the owner.
+1. P0-04: the state and memory relation. Registers (11 translated `UInt64` in an `Array`), PC, signed
+   CU (`Int64`), frames and the four regions; full-span little-endian 8-byte load/store with
+   preservation outside the write and the bounds failure. Shared lemmas in `native/binding`.
+2. Then P0-05 (step), P0-06 (run, fuel stability, a binary with a verdict and I/O claim).
+3. Feasibility clock: the bootstrap finished 2026-12-19 (about 00:06 rig time, 2026-12-18 20:06 UTC).
+   About three working days of spike effort from then; then the report regardless.
 
 ## For the owner
+
+- Feasibility clock started when the bootstrap finished (2026-12-18 about 20:06 UTC).
+- The board's P0-02 record was resubmitted once: revision 1 misidentified the `instr_test` suite.
 
 - `protected:` commit `a7e1903` updates PINS comments and documentation in spec,
   fixtures and referee only. Pin values, generated code, targets, scripts and floor are unchanged.

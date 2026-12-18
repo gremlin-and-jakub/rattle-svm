@@ -53,3 +53,20 @@ details in `notes/spike-log.md`.
   `b7431ad` records the coordinator/worker split. Historical notes now point to the
   active translation. The original proof targets, approved assumptions and suite
   definitions are unchanged. Confirm live bootstrap and proof status on Ubuntu.
+
+## 2026-12-19, rig session after the board update
+
+Integrated `e32baf3` by fast-forward (clean tree, nothing running against it). The bootstrap had
+finished: stages 4 and 5 equal, about 101 min; its exit code was not captured and stays unknown.
+Submitted P0-01 (smoke, exprc, x86 model), P0-02 (census: 0 of 126 v3 rows; `instr_test` is
+Firedancer's 2,827 rows, which I first misidentified and corrected), and P0-03: the first Rattle
+contract against the translated `evalAlu64` (`native/svm`, clean build 136 s at `2025c6b`).
+
+Took the planner's review: `UInt64-to_nat-inj` already exists in the translation; swapped it in for my
+hand proof (same axioms, same check time). Failing control 1 failed for the wrong reason (the proof's
+callee name), so added control 2 (tactic alone leaves the goal open) and control 3 (checked
+counterexample).
+
+Left behind: `Binding.Word` (u64/UInt64 bridge, add64-word), `Binding.Controls`,
+`tools/run-logged.sh`, playbook entries on the outside Bazel layout, clause naming and control
+pitfalls.

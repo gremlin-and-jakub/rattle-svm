@@ -1,0 +1,25 @@
+{
+  "id": "P0-03",
+  "context": "aa26029e8aae3926d4a1a8e104075aa82e0ea866058fcb86e49eb5fa32e7133b",
+  "state": "submitted",
+  "commit": "2025c6bffbddaaf50ea2357396ecd57097e049ce",
+  "summary": "A real Rattle function is proved against the translated specification. native/svm is a Bazel module outside Rattle's (the tests/outside layout) that mounts spec/translated as ml and native/binding as Binding for its clauses. Claim: #[total] pub fn add64(dst: u64, src: u64) -> u64 { dst.wrapping_add(src) } ensures, for every v : Version and imm : Bool of the translation, eval_alu64 v AluOp.add imm (UInt64.ofNat dst) (UInt64.ofNat src) = some (UInt64.ofNat result). This covers every pair of u64 operands, including wraparound, in both operand forms and all four versions. The proof cites wrapping_add's contract ((dst + src) mod 2^64) and Binding.Word.add64-word. bazel build //:svm exits 0 after bazel clean --expunge, at a tree with no local changes.",
+  "checks": [
+    "spec/translate.sh --verify at 2025c6b: exit 0, 'spec/translated matches a fresh translation', 19 s",
+    "antt check --no-cache src in native/binding at 2025c6b: exit 0, 20 of 20 declarations, 1.3 s",
+    "bazel run //:svm.dev: 'svm passes its trial' (no verdict; progress only)",
+    "bazel clean --expunge && bazel build //:svm in native/svm at 2025c6b, via tools/run-logged.sh: status=0, 136 s, dirty=no",
+    "same clean build on the identical uncommitted tree before the commit: status=0, 146 s; identical svm.theorem digest",
+    "negative control 1 (temporary edit): body dst.saturating_add(src), proof kept: build exit 1, refused because the proof names wrapping_add, a shallow failure",
+    "negative control 2 (temporary edit): saturating body, hand proof removed: dev exit 1, the returns goal left open by the default tactic",
+    "negative control 3 (committed lemma): Binding.Controls.add64-not-saturating proves the spec returns some 0 at dst = 2^64 - 1, src = 1, so saturating addition violates the contract; checked in the 20 of 20 run",
+    "antt print --standalone: add64-word reaches Prim.Axiom.lem and ml.Base.Choice.eps; not Prim.Axiom.ac"
+  ],
+  "artifacts": [
+    "bazel-bin/svm.theorem sha256 156b200ab0e6af7840756ea71c3c501565c4016d5940f89d74d6e2b497412fc1 (same in both clean builds)",
+    "bazel-bin/svm.typing sha256 6c65121803b982415766ec4945dd0c3d006ec4e8a33a38eeeec3d63b1c4a97c1",
+    "native/svm/README.md at 2025c6b: layout, claim in plain language, axioms, controls"
+  ],
+  "limitations": "Library theorem only: no binary calls add64, so there is no verdict file, no executable digest and no I/O claim (P0-06). Axioms: the crate is permitted lem, ac and eps (T2-T4); Rattle lists a theorem's axioms only in a binary's verdict, so the crate-level reached set is not reported by Rattle; the reached set above comes from AnTT for the cited lemma and is not a whole-crate report (unknown at crate level). T1 holds: the contract is against the translation, not the Lean original. The clean build includes re-proving Rattle's core and std in this module's own output base; no cache from elsewhere was used. The control edits were temporary and not committed. Mount order: Binding mounts ml; both are given to rattle_logic.",
+  "cost": "notes/costs.tsv row add64-contract, 2026-12-19: 70 agent minutes, 9 runs, clean check 136 s"
+}
