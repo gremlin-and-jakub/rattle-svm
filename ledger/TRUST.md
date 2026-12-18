@@ -26,7 +26,12 @@ Source: Rattle's README and threat model, read 2026-12-18. Re-read the threat mo
 
 | ID | Assumption | Removed by |
 |---|---|---|
-| T1 | A definition translated from Lean into AnTT means the same thing as the Lean original. Nothing proves this. | Upstream work; running the translated and the original definitions on the same fixtures |
+| T1 | A definition translated from Lean into AnTT means the same thing as the Lean original. Nothing proves this. Deterministic reproduction (`spec/translate.sh --verify`) and acceptance by both kernels show the translation is stable and well-typed, not that it means the same. | Upstream work; running the translated and the original definitions on the same fixtures |
+| T2 | `Prim.Axiom.lem`, excluded middle. The translator reads Lean propositions classically, and lean-svm-jit's spec uses Lean's `propext` and `Classical.choice` (Lean's `#print axioms` on every root). No published model shows AnTT with `lem` and `ac` consistent (Rattle `antt/mathlib/TRUST.md`). Approved by the owner 2026-12-18 as inherited. | Proving the definitions the theorems use compute without it (ticket `axiom-reduction`) |
+| T3 | `Prim.Axiom.ac`, choice, which `eps_exists` uses. Same source and status as T2. | As T2 |
+| T4 | `ml.Base.Choice.eps`, a choice function declared as an axiom: the translation's form of Lean's `Classical.choice`. `eps_exists` proves from `ac` and `lem` that such a function exists; declaring a particular one is a separate step, which Rattle's TRUST.md argues adds nothing for statements that do not name it, as an argument and not a checked proof. Approved by the owner 2026-12-18 as inherited. | As T2 |
+
+Approved axioms are permitted, not necessarily used: each theorem's report names the axioms its own check printed (rule: `notes/owner-decisions.md`).
 
 ## Inherited from the specification
 

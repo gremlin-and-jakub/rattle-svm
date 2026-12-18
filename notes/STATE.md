@@ -74,9 +74,8 @@ phase suite                  pass / total                   reference
   folder is empty" is now out of date; I left the owner's text alone.
 - `protected:` commit awaiting review: the follow-up's `referee/score.sh` and `referee/README.md`
   (the ratchet guard), unchanged from the follow-up.
-- Decision for the owner, before a contract relies on the translated spec: it rests on `lem` and
-  `eps` (Lean's `Classical.choice`), which come from lean-svm-jit's own use of Lean's standard
-  axioms, not from this project. Proposed: record them as inherited `T`/`S` rows, not `P` rows.
+- Decided 2026-12-18: `lem`, `ac`, `eps` approved as inherited (ledger T2–T4), with seven conditions
+  in `notes/owner-decisions.md`. Ledger rows added; ticket `axiom-reduction` opened.
 - Reminder: `docs/OWNER.md` recommends a ruleset on `main` that blocks force pushes and deletions.
   Only the owner can set it.
 - The handoff's fences arrived as seven tildes while its unpack script expects eight. A copy was
