@@ -121,6 +121,13 @@ def main():
     title = ImageFont.truetype(MONO_BOLD, 84)
     sub = ImageFont.truetype(MONO, 23)
     small = ImageFont.truetype(MONO, 17)
+    label = ImageFont.truetype(MONO_BOLD, 19)
+    x = 78
+    for ch in "OPUS GENESIS":
+        draw.text((x, 172), ch, font=label, fill=tuple(int(k) for k in mix(PURPLE, GREEN, (x - 78) / 260)))
+        x += draw.textlength(ch, font=label) + 6
+    draw.text((x + 10, 174), "· an AI society at work", font=ImageFont.truetype(MONO, 16),
+              fill=(150, 140, 180))
     draw.text((72, 205), "rattle", font=title, fill=(245, 242, 255))
     draw.text((72 + draw.textlength("rattle", font=title), 205), "-svm", font=title,
               fill=tuple(int(k) for k in GREEN))
