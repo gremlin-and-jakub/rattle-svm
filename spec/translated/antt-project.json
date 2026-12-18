@@ -1,0 +1,9 @@
+{
+  "name": "ml",
+  "mounts": {
+    "std": "../../vendor/rattle/antt/lib",
+    "native": "../../vendor/rattle/antt/lib/native"
+  },
+  "native-extensions": ["nat"],
+  "axioms": ["Prim.Axiom.ac", "Prim.Axiom.lem", "ml.Base.Choice.eps"]
+}
