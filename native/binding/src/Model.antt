@@ -1,0 +1,188 @@
+-- The implementation model: a pure step on plain naturals and lists, for the spike's 14 forms.
+-- The Rattle implementation is to compute exactly this; Binding.StepRel proves it agrees with
+-- the specification's stepInsn under StateRel.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌, inl, inr
+from ml.Base.Data use Bool, false, true
+from ml.LeanSvmJit.Sbpf use LeanSvmJit-Sbpf-Insn, Insn-alu64_imm-con, Insn-alu64_reg-con, Insn-ja-con, Insn-jcc64_imm-con, Insn-jcc64_reg-con, Insn-ldx-con, Insn-stx-con, Insn-exit-con, AluOp-add-con, AluOp-sub-con, AluOp-mov-con, JmpCond-eq-con, JmpCond-ne-con, MemWidth-b8-con
+from ml.LeanSvmJit.SbpfSem use ExitCode, ExitCode-ok-con, ExitCode-out_of_compute-con, ExitCode-execution_overrun-con, ExitCode-access_violation-con
+from ml.Init.Prelude use UInt8-of_nat
+from ml.Init.Data.UInt.BasicAux use UInt16-of_nat, UInt32-of_nat
+from Binding.State use RegionM, len, at, put, ltdec, deq
+from Binding.Ints use sx32, sx16, jt
+
+-- The implementation's machine state.
+pub record MState : Type 0 where
+  pub regs : List ℕ
+  pub pc : ℕ
+  pub cu : ℕ
+  pub ro : RegionM
+  pub st : RegionM
+  pub hp : RegionM
+  pub inp : RegionM
+
+-- The 14 forms, with raw fields: registers, the stored 32-bit immediate, the stored 16-bit offset.
+pub data MInsn : Type 0 where
+  addi : ℕ → ℕ → MInsn
+  addr : ℕ → ℕ → MInsn
+  subi : ℕ → ℕ → MInsn
+  subr : ℕ → ℕ → MInsn
+  movi : ℕ → ℕ → MInsn
+  movr : ℕ → ℕ → MInsn
+  ja : ℕ → MInsn
+  jeqi : ℕ → ℕ → ℕ → MInsn
+  jeqr : ℕ → ℕ → ℕ → MInsn
+  jnei : ℕ → ℕ → ℕ → MInsn
+  jner : ℕ → ℕ → ℕ → MInsn
+  ldxdw : ℕ → ℕ → ℕ → MInsn
+  stxdw : ℕ → ℕ → ℕ → MInsn
+  exit : MInsn
+
+-- The spec instruction each form stands for (as the spec's decoder builds it).
+abbrev pub enc : MInsn → LeanSvmJit-Sbpf-Insn
+enc (addi d i) = Insn-alu64_imm-con AluOp-add-con (UInt8-of_nat d) (record { to_u_int32 = UInt32-of_nat i })
+enc (addr d s) = Insn-alu64_reg-con AluOp-add-con (UInt8-of_nat d) (UInt8-of_nat s)
+enc (subi d i) = Insn-alu64_imm-con AluOp-sub-con (UInt8-of_nat d) (record { to_u_int32 = UInt32-of_nat i })
+enc (subr d s) = Insn-alu64_reg-con AluOp-sub-con (UInt8-of_nat d) (UInt8-of_nat s)
+enc (movi d i) = Insn-alu64_imm-con AluOp-mov-con (UInt8-of_nat d) (record { to_u_int32 = UInt32-of_nat i })
+enc (movr d s) = Insn-alu64_reg-con AluOp-mov-con (UInt8-of_nat d) (UInt8-of_nat s)
+enc (ja o) = Insn-ja-con (record { to_u_int16 = UInt16-of_nat o })
+enc (jeqi d o i) = Insn-jcc64_imm-con JmpCond-eq-con (UInt8-of_nat d) (record { to_u_int16 = UInt16-of_nat o }) (record { to_u_int32 = UInt32-of_nat i })
+enc (jeqr d s o) = Insn-jcc64_reg-con JmpCond-eq-con (UInt8-of_nat d) (UInt8-of_nat s) (record { to_u_int16 = UInt16-of_nat o })
+enc (jnei d o i) = Insn-jcc64_imm-con JmpCond-ne-con (UInt8-of_nat d) (record { to_u_int16 = UInt16-of_nat o }) (record { to_u_int32 = UInt32-of_nat i })
+enc (jner d s o) = Insn-jcc64_reg-con JmpCond-ne-con (UInt8-of_nat d) (UInt8-of_nat s) (record { to_u_int16 = UInt16-of_nat o })
+enc (ldxdw d s o) = Insn-ldx-con MemWidth-b8-con (UInt8-of_nat d) (UInt8-of_nat s) (record { to_u_int16 = UInt16-of_nat o })
+enc (stxdw d s o) = Insn-stx-con MemWidth-b8-con (UInt8-of_nat d) (UInt8-of_nat s) (record { to_u_int16 = UInt16-of_nat o })
+enc exit = Insn-exit-con
+
+-- Field bounds the spec's decoder guarantees: registers below 11, immediate below 2^32, offset below 2^16.
+abbrev pub WF : MInsn → Type 0
+WF (addi d i) = (d < 11) × (i < 2 ^ 32)
+WF (addr d s) = (d < 11) × (s < 11)
+WF (subi d i) = (d < 11) × (i < 2 ^ 32)
+WF (subr d s) = (d < 11) × (s < 11)
+WF (movi d i) = (d < 11) × (i < 2 ^ 32)
+WF (movr d s) = (d < 11) × (s < 11)
+WF (ja o) = o < 2 ^ 16
+WF (jeqi d o i) = (d < 11) × ((o < 2 ^ 16) × (i < 2 ^ 32))
+WF (jeqr d s o) = (d < 11) × ((s < 11) × (o < 2 ^ 16))
+WF (jnei d o i) = (d < 11) × ((o < 2 ^ 16) × (i < 2 ^ 32))
+WF (jner d s o) = (d < 11) × ((s < 11) × (o < 2 ^ 16))
+WF (ldxdw d s o) = (d < 11) × ((s < 11) × (o < 2 ^ 16))
+WF (stxdw d s o) = (d < 11) × ((s < 11) × (o < 2 ^ 16))
+WF exit = Unit {0}
+
+-- The outcome of a model step: continue, or halt with the spec's exit code.
+pub data MOut : Type 0 where
+  mcont : MState → MOut
+  mhalt : ExitCode → MState → MOut
+
+-- Plain decisions on naturals.
+abbrev pub leb : ℕ → ℕ → Bool
+leb zero b = true
+leb (suc a) zero = false
+leb (suc a) (suc b) = leb a b
+
+abbrev pub eqb : ℕ → ℕ → Bool
+eqb zero zero = true
+eqb zero (suc b) = false
+eqb (suc a) zero = false
+eqb (suc a) (suc b) = eqb a b
+
+abbrev pub ifb : {A : Type 0} → Bool → A → A → A
+ifb {A} b x y = elim b as (λ _. A) [ true ↦ x | false ↦ y ]
+
+abbrev pub orb : Bool → Bool → Bool
+orb a b = ifb a true b
+
+abbrev pub andb : Bool → Bool → Bool
+andb a b = ifb a b false
+
+-- State updates.
+abbrev pub setreg : MState → ℕ → ℕ → MState
+setreg M d x = record { regs = put M.regs d x; pc = M.pc; cu = M.cu; ro = M.ro; st = M.st; hp = M.hp; inp = M.inp }
+
+abbrev pub setpc : MState → ℕ → MState
+setpc M p = record { regs = M.regs; pc = p; cu = M.cu; ro = M.ro; st = M.st; hp = M.hp; inp = M.inp }
+
+abbrev pub charge : MState → MState
+charge M = record { regs = M.regs; pc = M.pc; cu = M.cu - 1; ro = M.ro; st = M.st; hp = M.hp; inp = M.inp }
+
+-- Memory: the 8 bytes at a fit region r when its start is at most a and they end inside it.
+abbrev pub fits : RegionM → ℕ → Bool
+fits r a = andb (leb r.0 a) (leb ((a - r.0) + 8) (len r.1.0))
+
+-- The 8 bytes at offset k, little-endian.
+abbrev pub le8 : List ℕ → ℕ → ℕ
+le8 bs k = at bs k + at bs (k + 1) * 2 ^ 8 + at bs (k + 2) * 2 ^ 16 + at bs (k + 3) * 2 ^ 24
+    + (at bs (k + 4) + at bs (k + 5) * 2 ^ 8 + at bs (k + 6) * 2 ^ 16 + at bs (k + 7) * 2 ^ 24) * 2 ^ 32
+
+-- Writing v's 8 bytes little-endian at offset k.
+abbrev pub wr8 : List ℕ → ℕ → ℕ → List ℕ
+wr8 bs k v = put (put (put (put (put (put (put (put bs k (v % 2 ^ 8)) (k + 1) ((v / 2 ^ 8) % 2 ^ 8))
+    (k + 2) ((v / 2 ^ 16) % 2 ^ 8)) (k + 3) ((v / 2 ^ 24) % 2 ^ 8)) (k + 4) ((v / 2 ^ 32) % 2 ^ 8))
+    (k + 5) ((v / 2 ^ 40) % 2 ^ 8)) (k + 6) ((v / 2 ^ 48) % 2 ^ 8)) (k + 7) ((v / 2 ^ 56) % 2 ^ 8)
+
+abbrev pub wreg : RegionM → ℕ → ℕ → RegionM
+wreg r a v = (r.0, (wr8 r.1.0 (a - r.0) v, r.1.1))
+
+-- ldxdw from address a: the first of stack, input, heap, rodata that fits; otherwise an access violation.
+abbrev pub mload : MState → ℕ → ℕ → MOut
+mload M d a =
+    ifb (fits M.st a) (mcont (setpc (setreg M d (le8 M.st.1.0 (a - M.st.0))) (M.pc + 1)))
+   (ifb (fits M.inp a) (mcont (setpc (setreg M d (le8 M.inp.1.0 (a - M.inp.0))) (M.pc + 1)))
+   (ifb (fits M.hp a) (mcont (setpc (setreg M d (le8 M.hp.1.0 (a - M.hp.0))) (M.pc + 1)))
+   (ifb (fits M.ro a) (mcont (setpc (setreg M d (le8 M.ro.1.0 (a - M.ro.0))) (M.pc + 1)))
+   (mhalt ExitCode-access_violation-con M))))
+
+-- stxdw of v at a: the first of stack, input, heap that fits decides; written if writable, else an
+-- access violation; none fits (rodata is never written): an access violation.
+abbrev pub mstore : MState → ℕ → ℕ → MOut
+mstore M a v =
+    ifb (fits M.st a)
+      (ifb M.st.1.1 (mcont (record { regs = M.regs; pc = M.pc + 1; cu = M.cu; ro = M.ro; st = wreg M.st a v; hp = M.hp; inp = M.inp }))
+                    (mhalt ExitCode-access_violation-con M))
+   (ifb (fits M.inp a)
+      (ifb M.inp.1.1 (mcont (record { regs = M.regs; pc = M.pc + 1; cu = M.cu; ro = M.ro; st = M.st; hp = M.hp; inp = wreg M.inp a v }))
+                     (mhalt ExitCode-access_violation-con M))
+   (ifb (fits M.hp a)
+      (ifb M.hp.1.1 (mcont (record { regs = M.regs; pc = M.pc + 1; cu = M.cu; ro = M.ro; st = M.st; hp = wreg M.hp a v; inp = M.inp }))
+                    (mhalt ExitCode-access_violation-con M))
+   (mhalt ExitCode-access_violation-con M)))
+
+-- One decoded instruction on a state whose cu was already charged.
+abbrev pub exec : MInsn → MState → MOut
+exec (addi d i) M = mcont (setpc (setreg M d ((at M.regs d + sx32 i) % 2 ^ 64)) (M.pc + 1))
+exec (addr d s) M = mcont (setpc (setreg M d ((at M.regs d + at M.regs s) % 2 ^ 64)) (M.pc + 1))
+exec (subi d i) M = mcont (setpc (setreg M d ((at M.regs d + 2 ^ 64 - sx32 i) % 2 ^ 64)) (M.pc + 1))
+exec (subr d s) M = mcont (setpc (setreg M d ((at M.regs d + 2 ^ 64 - at M.regs s) % 2 ^ 64)) (M.pc + 1))
+exec (movi d i) M = mcont (setpc (setreg M d (sx32 i)) (M.pc + 1))
+exec (movr d s) M = mcont (setpc (setreg M d (at M.regs s)) (M.pc + 1))
+exec (ja o) M = mcont (setpc M (jt M.pc o))
+exec (jeqi d o i) M = mcont (setpc M (ifb (eqb (at M.regs d) (sx32 i)) (jt M.pc o) (M.pc + 1)))
+exec (jeqr d s o) M = mcont (setpc M (ifb (eqb (at M.regs d) (at M.regs s)) (jt M.pc o) (M.pc + 1)))
+exec (jnei d o i) M = mcont (setpc M (ifb (eqb (at M.regs d) (sx32 i)) (M.pc + 1) (jt M.pc o)))
+exec (jner d s o) M = mcont (setpc M (ifb (eqb (at M.regs d) (at M.regs s)) (M.pc + 1) (jt M.pc o)))
+exec (ldxdw d s o) M = mload M d ((at M.regs s + sx16 o) % 2 ^ 64)
+exec (stxdw d s o) M = mstore M ((at M.regs d + sx16 o) % 2 ^ 64) (at M.regs s)
+exec exit M = mhalt ExitCode-ok-con M
+
+-- The instruction in slot k of the program (only read below the program's length).
+abbrev pub slot : List MInsn → ℕ → MInsn
+slot [] k = exit
+slot (x ∷ xs) zero = x
+slot (x ∷ xs) (suc k) = slot xs k
+
+abbrev pub plen : List MInsn → ℕ
+plen [] = 0
+plen (x ∷ xs) = suc (plen xs)
+
+-- One step, in the spec's order: out of compute when the signed cu is ≤ 0 (bits 0 or ≥ 2^63);
+-- then overrun when pc is past the program; then charge one unit and run the instruction.
+abbrev pub mstep : List MInsn → MState → MOut
+mstep P M =
+    ifb (orb (eqb M.cu 0) (leb (2 ^ 63) M.cu)) (mhalt ExitCode-out_of_compute-con M)
+   (ifb (leb (plen P) M.pc) (mhalt ExitCode-execution_overrun-con M)
+   (exec (slot P M.pc) (charge M)))

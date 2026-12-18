@@ -293,7 +293,7 @@ StateRel s regs pc cu ro st hp inp =
     × (RegionRel s.mem.rodata ro × (RegionRel s.mem.stack st × (RegionRel s.mem.heap hp × RegionRel s.mem.input inp))))))
 
 -- Register numbers below 2^8 survive the spec's UInt8 round trip.
-u8-idx : (i : ℕ) → i < 2 ^ 8 → u8v (UInt8-of_nat i) ≡ i
+pub u8-idx : (i : ℕ) → i < 2 ^ 8 → u8v (UInt8-of_nat i) ≡ i
 u8-idx i h = Nat-mod_native i (Nat-pow 2 8) ∙ ap (λ m. i % m) (Nat-pow_native 2 8) ∙ L.mod-eq_of_lt h
 
 -- Writing x < 2^64 to register i < 11 (the spec's `setReg`) keeps the state relation, with entry i replaced.

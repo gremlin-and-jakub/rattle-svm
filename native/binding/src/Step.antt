@@ -5,7 +5,14 @@ from ml.Base.Data use Bool, false, true
 from ml.Base.Nat use Nat-ble
 from ml.Init.Prelude use Array, Array-get!internal, Option, Option-coded, Option-some-con, Option-none-con, inst_inhabited_option, Nat-dec_le, Nat-dec_lt, Array-size
 from ml.Init.Data.SInt.Basic use Int64-dec_le, Int64-of_nat, Int64-sub
-from ml.LeanSvmJit.Sbpf use VerifiedProgram, LeanSvmJit-Sbpf-Insn, LeanSvmJit-Sbpf-Insn-coded, Insn-exit-con
+from Binding.Model use enc, MInsn, addi
+from Binding.Regs use aget, aset
+from ml.Init.Data.UInt.BasicAux use UInt8-to_nat as u8v, UInt32-of_nat
+from ml.Init.Prelude use UInt8-of_nat
+from ml.Init.Data.UInt.Basic use UInt64-add
+from ml.LeanSvmJit.SbpfSem use sext32_to64
+from ml.Base.Nat use Nat-add
+from ml.LeanSvmJit.Sbpf use Version-v3-con, VerifiedProgram, LeanSvmJit-Sbpf-Insn, LeanSvmJit-Sbpf-Insn-coded, Insn-exit-con
 from ml.LeanSvmJit.SbpfSem use step_insn, SyscallHandler, VmState, StepOutcome-halt-con, StepOutcome-cont-con, ExitCode-ok-con
 from Binding.Region use ite-true, ite-false
 from Binding.StepBody use step-body
@@ -24,12 +31,26 @@ pub step-at : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (i 
     → lookup prog st.pc ≡ Option-some-con i → step_insn prog sys st ≡ step-body prog sys st (Option-some-con i)
 step-at prog sys st i e = ap (step-body prog sys st) e
 
-probe : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState)
+-- The program with its version field set to v3 (every other field kept).
+abbrev pub v3p : VerifiedProgram → VerifiedProgram
+v3p prog = record { version = Version-v3-con; entry_pc = prog.entry_pc; num_slots = prog.num_slots; insns = prog.insns;
+    is_leader = prog.is_leader; blocks = prog.blocks; pc_to_block = prog.pc_to_block }
+
+-- For a v3 program, its step is the step of v3p prog (record eta).
+pub step-v3 : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) → prog.version ≡ Version-v3-con
+    → step_insn prog sys st ≡ step_insn (v3p prog) sys st
+step-v3 prog sys st e = ap (λ v. step_insn (record { version = v; entry_pc = prog.entry_pc; num_slots = prog.num_slots;
+    insns = prog.insns; is_leader = prog.is_leader; blocks = prog.blocks; pc_to_block = prog.pc_to_block }) sys st) e
+
+-- The charged state: cu lowered by one, everything else kept.
+abbrev pub chg : VmState → VmState
+chg st = record { regs = st.regs; pc = st.pc; cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem }
+
+probe-add : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (d i : ℕ)
     → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false
     → Nat-ble prog.num_slots st.pc ≡ false
-    → lookup prog st.pc ≡ Option-some-con Insn-exit-con
-    → Array-size st.frames ≡ 0
-    → step_insn prog sys st ≡ StepOutcome-halt-con ExitCode-ok-con (record { regs = st.regs; pc = st.pc; cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem })
-probe prog sys st c p e z = step-at prog sys st Insn-exit-con e
-    ∙ ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
-    ∙ ite-false _ (Nat-dec_lt 0 (Array-size st.frames)) _ _ (ap (Nat-ble 1) z)
+    → step-body (v3p prog) sys st (Option-some-con (enc (addi d i)))
+      ≡ StepOutcome-cont-con (record { regs = aset st.regs (u8v (UInt8-of_nat d))
+            (UInt64-add (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i })));
+          pc = Nat-add st.pc 1; cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem })
+probe-add prog sys st d i c p = ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p

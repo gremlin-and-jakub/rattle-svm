@@ -1,0 +1,57 @@
+-- One-step equivalence: the model step (Binding.Model.mstep) against the specification's stepInsn.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Logic use ◌⊎◌, inl, inr
+from ml.Base.Data use Bool, false, true
+from ml.Base.Nat use Nat-add, Nat-pow, Nat-ble
+from ml.Base.NatLaws use Nat-add_native, Nat-pow_native, ble_of_le
+from ml.Init.Prelude use UInt8-of_nat, UInt64, Nat-mod
+from ml.Init.Data.UInt.BasicAux use UInt8-to_nat as u8v, UInt16-of_nat, UInt32-of_nat, UInt64-of_nat
+from ml.LeanSvmJit.SbpfSem use VmState, StepOutcome, StepOutcome-cont-con, StepOutcome-halt-con, ExitCode
+from Binding.Alu use val, val-lt, Nat-mod_native
+from Binding.Word use UInt64-ext, val-of_nat-lt
+from Binding.Regs use aget, aset
+from Binding.State use StateRel, RegRel, put, at, state-set-reg, state-charge, reg-read, u8-idx
+from Binding.Model use MState, MOut, mcont, mhalt, setreg, setpc, charge
+from Binding.Region use ble-false
+use native.Nat as L
+
+-- The state relation on a model state.
+abbrev pub SRel : VmState → MState → Type 0
+SRel s M = StateRel s M.regs M.pc M.cu M.ro M.st M.hp M.inp
+
+-- Related outcomes: both continue with related states, or both halt with the same exit code and
+-- related states.
+abbrev pub OutRel : StepOutcome → MOut → Type 0
+OutRel (StepOutcome-cont-con s) (mcont M) = SRel s M
+OutRel (StepOutcome-cont-con s) (mhalt c M) = ⊥
+OutRel (StepOutcome-halt-con c s) (mcont M) = ⊥
+OutRel (StepOutcome-halt-con c s) (mhalt c' M) = (c ≡ c') × SRel s M
+
+-- Stored immediates and offsets read back as their value when in range.
+pub u32-of : (i : ℕ) → i < 2 ^ 32 → (UInt32-of_nat i).to_bit_vec.to_fin.val ≡ i
+u32-of i h = Nat-mod_native i (Nat-pow 2 32) ∙ ap (λ m. i % m) (Nat-pow_native 2 32) ∙ L.mod-eq_of_lt h
+
+pub u16-of : (i : ℕ) → i < 2 ^ 16 → (UInt16-of_nat i).to_bit_vec.to_fin.val ≡ i
+u16-of i h = Nat-mod_native i (Nat-pow 2 16) ∙ ap (λ m. i % m) (Nat-pow_native 2 16) ∙ L.mod-eq_of_lt h
+
+-- Reading register d < 11 of a related state, through the spec's UInt8 register index.
+pub get-reg : (s : VmState) (M : MState) → SRel s M → (d : ℕ) → d < 11 → val (aget s.regs (u8v (UInt8-of_nat d))) ≡ at M.regs d
+get-reg s M R d h = ap (λ k. val (aget s.regs k)) (u8-idx d (omega only (h))) ∙ reg-read s.regs M.regs R.0 d h
+
+-- Writing x to register d < 11 and setting pc to p (= p') keeps the relation.
+pub write-pc : (s : VmState) (M : MState) → SRel s M → (d x : ℕ) (v : UInt64) → d < 11 → x < 2 ^ 64 → val v ≡ x
+    → (p p' : ℕ) → p ≡ p'
+    → SRel (record { regs = aset s.regs (u8v (UInt8-of_nat d)) v; pc = p; cu = s.cu; frames = s.frames; mem = s.mem })
+           (setpc (setreg M d x) p')
+write-pc s M R d x v hd hx e p p' ep =
+    let R' = state-set-reg s M.regs M.pc M.cu M.ro M.st M.hp M.inp R d x hd hx in
+    let ev = UInt64-ext v (UInt64-of_nat x) (e ∙ sym (val-of_nat-lt x hx)) in
+    ( subst (λ w. RegRel (aset s.regs (u8v (UInt8-of_nat d)) w) (put M.regs d x)) (sym ev) R'.0
+    , ( ep , R'.1.1 ) )
+
+-- Setting pc to p (= p') keeps the relation.
+pub set-pc : (s : VmState) (M : MState) → SRel s M → (p p' : ℕ) → p ≡ p'
+    → SRel (record { regs = s.regs; pc = p; cu = s.cu; frames = s.frames; mem = s.mem }) (setpc M p')
+set-pc s M R p p' ep = ( R.0 , ( ep , R.1.1 ) )
