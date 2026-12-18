@@ -50,6 +50,9 @@ phase suite                  pass / total                   reference
   `sorry`), no `axiom` declarations in `LeanSvmJit/`. Log in `notes/logs/` (not committed).
 - Step 3: bootstrap running in the background (`notes/logs/bootstrap.log`).
 - Step 5: exprc read; building it waits for the bootstrap.
+- Step 6: the specification itself translates: both lean-svm-jit files compile unchanged under
+  Lean 4.35.0, and the translation of the whole semantics passes both kernels (2338 of 2338),
+  resting on `lem` and a choice axiom `eps` (`notes/lean-route.md`). Binding to Rattle not tried yet.
 - Step 6 groundwork: the translator works end to end on our own small Lean file (`native/lean-route`,
   `notes/lean-route.md`), with a caveat: the output rests on excluded middle.
 - Step 7 groundwork: SBPFv3 chosen; semantics read from solana-sbpf 0.27.0; a hand-written AnTT spec
@@ -58,8 +61,8 @@ phase suite                  pass / total                   reference
 
 ## Next
 
-1. Try translating `LeanSvmJit/Sbpf.lean` and `SbpfSem.lean` (step 6), Lean 4.36.0 against the
-   translator's 4.35.0.
+1. Step 6: understand the native-code answers and the `eps` axiom in the translation; then, after the
+   bootstrap, bind one Rattle ALU function to the translated `evalAlu64`.
 2. When the bootstrap ends: smoke test, x86 model, exprc (steps 3 and 5).
 
 ## For the owner

@@ -38,3 +38,24 @@ Still to do: the same for the specification, lean-svm-jit's `LeanSvmJit/Sbpf.lea
 `LeanSvmJit/SbpfSem.lean` (Lean 4.36.0, one minor release past the translator's 4.35.0).
 (This trial was planned against the Asymmetric Research model's `Alu.lean` under an earlier brief;
 that model is now an oracle only and is not translated.)
+
+## The specification itself (2026-12-18)
+
+lean-svm-jit at `ec0f91e`, `LeanSvmJit/Sbpf.lean` and `LeanSvmJit/SbpfSem.lean`, copied unchanged into a
+Lean 4.35.0 project in an ignored work folder (`native/lean-route/work/spec`):
+
+- **They compile unchanged under Lean 4.35.0** (the upstream toolchain is 4.36.0), in about 12 s.
+- `native/lean-route/translate-any.sh PROJECT MODULE WORK ROOT...` (the same `grh` path, with the project,
+  module and roots as arguments) with roots `runFuel`, `stepInsn`, `defaultSyscallHandler`,
+  `verifyProgram`, `parseElf`, `decodeAt`, `evalAlu64` in `LeanSvmJit.Sbpf`:
+  translation failures by kind `{}`; check **PASSED, 2338 of 2338 declarations**, both kernels,
+  0 refused, about 17 s end to end.
+- Every root except `defaultSyscallHandler` rests on two axioms: `Prim.Axiom.lem` (excluded middle) and
+  `ml.Base.Choice.eps` (a choice operator). `defaultSyscallHandler` rests on `lem` only.
+- The verdicts report "items that took an answer from native code" (1254 for `runFuel`). What that
+  means for trust is not yet understood; read `antt/mathlib/TRUST.md` and `DETAILS.md` on it before a
+  contract relies on these definitions.
+
+Open, in order: what the native-code answers are; whether `eps` can be avoided or must be a `P` entry;
+how `UInt64` and `ByteArray` appear (`ml.Init.Prelude.UInt64` is a translated type); whether the
+translated library mounts into a Rattle crate once the bootstrap is done.
