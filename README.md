@@ -1,5 +1,7 @@
 # rattle-svm
 
+![rattle-svm: an alien eye drawn from raw sBPF machine code](docs/assets/social-preview.png)
+
 **Status: scaffold only. Nothing here is implemented or proved yet.**
 
 rattle-svm aims to build a Solana Virtual Machine in [Rattle](https://github.com/anthropics/rattle) that is machine-checked down to the bytes of its x86-64 executable. It also aims to build it with a loop that speeds itself up: agents write the code and the proofs, a proof checker decides correctness, measurement decides speed, and every finished piece is meant to make the next one cheaper. `docs/LOOP.md` describes that loop.
