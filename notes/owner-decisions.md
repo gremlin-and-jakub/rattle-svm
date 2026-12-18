@@ -2,6 +2,12 @@
 
 Decisions the owner has made that bind later work. Newest first.
 
+## 2026-12-19 · Planning and review coordination
+
+The owner requested a common roadmap and contract board on main, with the Ubuntu Claude Code instance continuing implementation and the planning agent maintaining direction and reviewing pushed work on demand. No recurring review was requested. See [the board](../board/README.md) and [standing instructions](../AGENTS.md).
+
+The instruction to integrate this update is specific to this change. It grants no new assumptions, phase transition, lowered criterion, automatic acceptance, future merge authority or access to the Ubuntu machine. The existing feasibility ticket remains with its current holder.
+
 ## 2026-12-18: inherited classical axioms (Phase 0, question B)
 
 Approved: option 1. `Prim.Axiom.lem`, `Prim.Axiom.ac` and `ml.Base.Choice.eps` are recorded as inherited

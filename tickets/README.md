@@ -2,6 +2,10 @@
 
 One file per piece of work. A ticket is claimed before work starts, so two agents never do the same thing. `tools/tickets.sh` lists them and flags stale claims.
 
+## Tickets and board checkpoints
+
+Tickets determine who owns a piece of work. [Board cards](../board/README.md) describe evidence checkpoints inside the existing Phase 0 feasibility ticket. A ready card is not a new claim. The holder of that ticket can continue on the existing branch. Keep the ticket until the actual report or stop condition. Record the cost of each piece once. A board submission does not itself close a ticket.
+
 ## Format
 
 A ticket is a file `tickets/<name>.md`. The name is short, lower-case, with hyphens. It starts like this:

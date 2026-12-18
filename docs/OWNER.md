@@ -2,6 +2,14 @@
 
 The things only the repository owner can do or decide. Agents: read this to know what to leave alone and what to ask for.
 
+## Running the contract board
+
+You decide phase transitions, new assumptions, changes to claims and acceptance criteria, and releases. The planning agent maintains the roadmap and board. Ask it for a review when you want a checkpoint assessed. Only pushed commits or explicitly shared evidence are visible. Nothing is scheduled. A review should identify the tested revision, the missing evidence, the next bounded task and any decision only you can make.
+
+Claude Code on Ubuntu retains its [active ticket](../tickets/phase0-feasibility.md), live build and local logs. It may iterate inside the agreed scope and submit work using the [board protocol](../board/README.md). A worker never accepts its own record. The referee alone produces official results. A planning review may be useful even when no score exists yet.
+
+The board does not enforce permissions. Check the submission, review and applicable policy diffs against the last trusted revision. In particular, inspect changes to the board definitions, review records, agent rules and evidence checking scripts. Keep holdouts separate. A shared GitHub identity does not prove which person or agent made a change.
+
 ## Access
 
 The agent on the build machine pushes with a deploy key that works for this repository only. To remove its access, delete the key under the repository's Settings, then Deploy keys.
@@ -14,7 +22,7 @@ Never paste a token, password or private key into a chat with an agent.
 
 ### Solo (the starting mode)
 
-One owner, one agent, nobody else contributing. The agent pushes straight to `main`.
+One active implementation writer pushes to `main`. Independent planning and review work uses a separate branch. Have the owner direct its integration. Reconcile current state with the build rig after integration. Use open mode if you want several concurrent contributors behind enforced reviews.
 
 Recommended ruleset on the default branch: **Block force pushes** and **Restrict deletions**. Nothing else. This keeps the history safe without getting in the agent's way.
 
