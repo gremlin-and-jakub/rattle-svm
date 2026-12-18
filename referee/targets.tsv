@@ -1,0 +1,26 @@
+# The scoreboard's list of suites, in ladder order. Tab-separated.
+#
+# phase      roadmap phase the suite belongs to
+# suite      name of the result file the referee writes: results/<suite>.result
+# subcommand the svm-test subcommand that runs the same fixtures in the Asymmetric
+#            Research model (the ar-lean-svm entry in PINS), for side-by-side runs
+# reference  matches that model reports at its pinned commit (its docs/STATUS.md). A
+#            reference point only: rattle-svm's totals come from the fixtures at run time.
+# covers     what the suite exercises
+#
+# phase    suite    subcommand    reference    covers
+1    instr_test    instr    2827    sBPF v0-v3 decode, verifier, interpreter, compute units
+1    vmdiff    vmdiff    380000    random multi-instruction programs, differential against Firedancer's VM
+3    vm_serialization    serialize    1000    input serialization, all ABIs and feature modes
+3    elf_loader    elf    1955    ELF loader, lenient and strict, including error codes
+3    syscall    syscall    7571    syscalls and their cryptography
+4    instr_vm_programs    instrfx    3342    program execution, cross-program invocation, account rules
+4    instr_system    instrfx    7400    system program, including durable nonces
+4    instr_bpf_loader_v3    instrfx    2850    upgradeable loader
+4    instr_vote    instrfx    8486    vote program
+4    instr_misc    instrfx    2690    compute budget program and loader dispatch
+4    instr_precompile    instrfx    19292    signature precompiles
+4    instr_zk_sdk    instrfx    3124    native ZK ElGamal proofs
+4    txn    txn    7727    transaction processing
+5    block    block    607    block execution to the bank hash
+5    mainnet_blocks    mainnet    562    mainnet block replay, bank hash per slot

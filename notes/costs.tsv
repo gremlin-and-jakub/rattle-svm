@@ -1,0 +1,13 @@
+# One row per finished or abandoned ticket. Tab-separated. Read by tools/loop-report.sh.
+#
+# date           YYYY-MM-DD
+# ticket         short name, no spaces
+# phase          roadmap phase
+# rattle         first seven characters of the active Rattle commit
+# proved         proof obligations closed (0 for an abandoned ticket)
+# attempts       check runs it took
+# minutes        agent time spent, in minutes
+# check_seconds  time for one clean check at the end
+# note           what was left behind for the next ticket; anything worth knowing
+#
+# date    ticket    phase    rattle    proved    attempts    minutes    check_seconds    note

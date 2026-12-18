@@ -1,0 +1,29 @@
+# Upstream commits this project works against.
+#
+# Format: name  url  commit  [optional]
+# Entries marked "optional" are fetched only when named on the command line.
+#
+# rattle        The ACTIVE Rattle version. Every proof and every score is a result for
+#               this commit and no other. It changes only through the procedure in
+#               AGENTS.md ("Changing the active version"), and each change is logged in
+#               notes/rattle-upgrades.md.
+# lean-svm-jit  The specification: its sBPF semantics. Also the reference for the port.
+#               Apache-2.0. Moving this pin is a specification change.
+# ar-lean-svm   Asymmetric Research's runtime model. AGPL-3.0. An outside oracle only:
+#               build it and run it, never copy or translate it into this repository.
+# solanalib     Solana Foundation's Lean library. Apache-2.0. A second opinion on sBPF
+#               semantics and a candidate specification for later phases.
+# test-vectors, firedancer
+#               Public fixtures and the reference client. Commits copied from
+#               ar-lean-svm's own PINS file, so results are comparable with its reports.
+#
+# All commits were the head of each default branch as observed on 2026-12-18, except
+# the two copied ones. Nothing in this repository has been built or tested against
+# any of them yet.
+
+rattle        https://github.com/anthropics/rattle                        3237c1496bb7566637d2bacf51c67d8c984d4e56
+lean-svm-jit  https://github.com/aeyakovenko/lean-svm-jit                 ec0f91e5554dedd1ac675e524960830e1af5ca2e
+ar-lean-svm   https://github.com/asymmetric-research/lean-svm             23b1d07a9cd711a4a6f90e971d9ef19cdd4f9dd4  optional
+solanalib     https://github.com/solana-foundation/leanprover-solanalib   06f9e500a973055139810516bd23f39697799794  optional
+test-vectors  https://github.com/firedancer-io/test-vectors               b69ffda57cc9032162d548ec93c1ba5eb088dcd2  optional
+firedancer    https://github.com/firedancer-io/firedancer                 1cebc9c1da1c3f52749baf2c370846766d490089  optional

@@ -1,0 +1,18 @@
+# Pinned upstream checkouts (see PINS and tools/fetch-upstreams.sh)
+/vendor/
+
+# Referee output; must be regenerated from a clean run
+/referee/results/
+
+# Long-running command output
+/notes/logs/*
+!/notes/logs/.gitkeep
+
+# Left by the handoff extractor when a file already existed; reconcile, then delete
+*.incoming
+
+# Build output
+/build/
+bazel-*
+.lake/
+target/
