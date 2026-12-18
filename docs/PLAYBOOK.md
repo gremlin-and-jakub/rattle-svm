@@ -33,6 +33,8 @@ If an entry turns into a procedure with steps, make it a skill under `.claude/sk
 - Translated `<` is a record: `x.to_fin.is_lt.out` is the `Nat-Leᵖ (suc v) n` proof inside. To get native `≤`, go through `Nat-dec_le`'s reflection (`le_native` in `native/binding`). (3237c14)
 - `antt print --standalone FILE NAME` lists exactly the axioms one declaration reaches; use it for the per-theorem axiom report. (3237c14)
 - A `TypeMismatch` that says "computing it took more than 200000 steps" is about printing the message, not the check: the two sides really differ. Re-read the definition before raising limits. (3237c14)
+- Before proving a fact about a translated Lean type, search the translation's own lemma files: `rg -n 'abbrev pub UInt64-' spec/translated/src/Init/Data/UInt/Lemmas.antt`. Lean core's lemmas come along when the spec's proofs used them. Example: `UInt64-to_nat-inj` is UInt64 extensionality; `UInt64-to_nat` is the same projection as `Binding.Alu.val`. Found by the planner's review after I had proved it by hand; both rest on `lem` only and cost the same to check (about 1.2 s for the whole project, within noise). (3237c14)
+- When no library lemma exists, a record whose proof field lives in `El p` is equal to another when the data fields are: build the path field by field and fill the proof field with `is_prop→PathP (λ j. El (P j)) (λ j. El-prop (P j)) x.f y.f i` (`std.HLevel`, `ml.Base.Prop`). Mind the translated `<`: it is a record, so go through `.out`. (3237c14)
 - Translated definitions can depend on `Prim.Axiom.lem` (excluded middle) even when the Lean source is computable. Check the axiom list of anything a contract refers to. (3237c14)
 
 ## sBPF specifics

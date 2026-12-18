@@ -24,7 +24,7 @@ These are AnTT binding results. [P0-03](../../board/README.md) requires a real R
 | `sub64-reg`, `sub64-imm-v0`..`v3` | sub64 returns `some (a - b)`, except the immediate form of v2, which returns `some (imm - dst)` | lem, eps |
 | `sub64-val` | Lean's `UInt64` subtraction is `(a + 2^64 - b) % 2^64`, Rattle's wrapping form | lem |
 | `mov64-some` | mov64 returns `some src`, every version and form | lem, eps |
-| `UInt64-ext` (Word) | two translated `UInt64`s with the same value are equal | none reported beyond lem in the file |
+| `UInt64-ext` (Word) | two translated `UInt64`s with the same value are equal; it is the translation's own `UInt64-to_nat-inj` | lem |
 | `val-of_nat`, `val-of_nat-lt`, `of_nat-val` (Word) | Lean's `UInt64.ofNat n` stands for `n % 2^64`; it keeps any value below 2^64; every `UInt64` is `ofNat` of its value | lem |
 | `add64-word` (Word) | if r = (a + b) % 2^64, the spec's add64 on `ofNat a`, `ofNat b` returns `some (ofNat r)`, every version and form, no bound on a or b | lem, eps |
 

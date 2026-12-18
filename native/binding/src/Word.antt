@@ -2,30 +2,26 @@
 -- below 2^64; the specification works with Lean's `UInt64`. These lemmas move between the two.
 
 from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌
-from ml.Base.Explicit use El
+
 from ml.Base.Nat use Nat-pow
 from ml.Base.NatLaws use Nat-pow_native
-from ml.Base.Prop use El-prop
 from ml.Init.Data.UInt.BasicAux use UInt64-of_nat
-from ml.Init.Prelude use Nat-Leᵖ, UInt64
+from ml.Init.Prelude use UInt64
+from ml.Init.Data.UInt.Lemmas use UInt64-to_nat-inj
 from Binding.Alu use Nat-mod_native, add64-some, add64-val, val, val-lt
 from ml.Init.Data.UInt.Basic use UInt64-add
 from ml.Init.Prelude use Option-some-con
 from ml.Base.Data use Bool
 from ml.LeanSvmJit.Sbpf use AluOp-add-con, Version
 from ml.LeanSvmJit.SbpfSem use eval_alu64
-from std.HLevel use is_prop→PathP
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
 use native.Nat as L
-from Prim.Native.Nat use suc
 
--- Two translated `UInt64`s that stand for the same natural are equal.
+
+-- Two translated `UInt64`s that stand for the same natural are equal. This is the translation's own
+-- `UInt64.toNat_inj` (Lean core), whose `UInt64-to_nat` is the same projection as `val`.
 pub UInt64-ext : (x y : UInt64) → val x ≡ val y → x ≡ y
-UInt64-ext x y p = λ i. record { to_bit_vec = record { to_fin = record {
-    val = p i;
-    is_lt = record { out = is_prop→PathP (λ j. El (Nat-Leᵖ (suc (p j)) (Nat-pow 2 64)))
-        (λ j. El-prop (Nat-Leᵖ (suc (p j)) (Nat-pow 2 64)))
-        x.to_bit_vec.to_fin.is_lt.out y.to_bit_vec.to_fin.is_lt.out i } } } }
+UInt64-ext x y p = UInt64-to_nat-inj x y p
 
 -- Lean's `UInt64.ofNat n` stands for n mod 2^64.
 pub val-of_nat : (n : ℕ) → val (UInt64-of_nat n) ≡ n % 2 ^ 64
