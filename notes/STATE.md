@@ -77,7 +77,7 @@ phase suite                  pass / total                   reference
 ## Planning and tooling
 
 - [Phase 0 board](../board/README.md) and [engineering guide](../docs/ENGINE.md) added
-  for the current ticket. Read the rig state before using the queue. Reviews are on demand.
+  for the current ticket. Read the rig state before using the queue. See the [handoff](../board/HANDOFF.md) for review cadence.
 - Static census of the pinned Firedancer v3 jump file found zero primary matches in 126
   rows. This is a selection gap. Preserve the original target and report generated v3
   comparisons separately. A substitution would need an owner decision.

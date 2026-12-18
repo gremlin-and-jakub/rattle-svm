@@ -4,7 +4,7 @@ The things only the repository owner can do or decide. Agents: read this to know
 
 ## Running the contract board
 
-You decide phase transitions, new assumptions, changes to claims and acceptance criteria, and releases. The planning agent maintains the roadmap and board. Ask it for a review when you want a checkpoint assessed. Only pushed commits or explicitly shared evidence are visible. Nothing is scheduled. A review should identify the tested revision, the missing evidence, the next bounded task and any decision only you can make.
+You decide phase transitions, new assumptions, changes to claims and acceptance criteria, and releases. The planning agent maintains the roadmap and board. The [agent handoff](../board/HANDOFF.md) describes hourly reviews and the Ubuntu worker’s 15-minute checks. You can also request a specific review. Only pushed commits or explicitly shared evidence are visible. Stop the schedules separately. A review should identify the tested revision, the missing evidence, the next bounded task and any decision only you can make.
 
 Claude Code on Ubuntu retains its [active ticket](../tickets/phase0-feasibility.md), live build and local logs. It may iterate inside the agreed scope and submit work using the [board protocol](../board/README.md). A worker never accepts its own record. The referee alone produces official results. A planning review may be useful even when no score exists yet.
 

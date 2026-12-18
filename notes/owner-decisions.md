@@ -2,6 +2,12 @@
 
 Decisions the owner has made that bind later work. Newest first.
 
+## 2026-12-19 · Recurring coordination
+
+The owner requested a shared handoff and recurring checks, superseding the earlier on-demand-only arrangement. The Ubuntu worker should check every 15 minutes. The owner selected hourly Codex reviews until stopped, covering pushed worker progress, aeyakovenko/svm-antt and aeyakovenko/percolator-rattle. Use [issue #2](https://github.com/veryvanya/rattle-svm/issues/2) under the [handoff protocol](../board/HANDOFF.md). The worker installs its own watcher and keeps one implementation session.
+
+The owner authorized merging this specific coordination and roadmap PR after checks. No future merge, automatic acceptance, phase advance, new assumption, upstream posting or pin change is approved. The proposed application bridge remains outside the active Phase 0 ticket.
+
 ## 2026-12-19 · Planning and review coordination
 
 The owner requested a common roadmap and contract board on main, with the Ubuntu Claude Code instance continuing implementation and the planning agent maintaining direction and reviewing pushed work on demand. No recurring review was requested. See [the board](../board/README.md) and [standing instructions](../AGENTS.md).
