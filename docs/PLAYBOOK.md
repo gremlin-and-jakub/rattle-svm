@@ -42,3 +42,7 @@ Nothing yet.
 ## The referee and fixtures
 
 - Handoff files pasted into a chat may arrive with seven-tilde fences while `unpack.py` expects eight. Tildes inside your own shell commands may be altered the same way, so normalise with Python using `"~" * 8`, never a literal run of tildes.
+
+- Before interpreting a passing count, inventory the primary opcodes in the selected version. The [v3 census](../tools/phase0/README.md) checks one exact pinned file. Exit 3 means zero direct coverage. Preserve it and compare separately generated cases under their own population name.
+- Submit the tested revision first and reference its full SHA in a later [board record](../board/README.md). A review binds one evidence record. Recheck the combined code when the parent or tested source changes.
+- Keep a failed full build with a previous verdict present as a negative control. Read the build status before touching the verdict. Hash and run the same output. Record partial or missing observations explicitly.

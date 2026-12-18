@@ -2,6 +2,8 @@
 
 This document says what rattle-svm is meant to be. Facts about other projects are as read at the commits in `PINS`. The component map describes targets. See [current progress](../notes/STATE.md) for completed experiments and remaining checks.
 
+For implementation order, the draft state relation, proof boundaries and evidence design see the [engineering guide](ENGINE.md). [The board](../board/README.md) coordinates worker submissions and on-demand review. It has no scoring authority.
+
 ## 1. What exists
 
 **lean-svm** (Anatoly Yakovenko) compiles Lean 4 programs to sBPF. It is the program side: you write and prove a program in Lean and get bytecode. rattle-svm does not overlap with it.
