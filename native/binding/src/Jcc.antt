@@ -1,0 +1,33 @@
+-- The spec's 64-bit equality tests, as the model's eqb on the words' values.
+
+from Prim.Native.Nat use suc, zero, ℕ
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from ml.Base.Data use Bool, false, true
+from ml.Base.Nat use Nat-beq
+from ml.Init.Prelude use UInt64, ite, inst_decidable_eq_bool
+from ml.Base.Logic use Eqᵖ
+from ml.LeanSvmJit.Sbpf use JmpCond-eq-con, JmpCond-ne-con
+from ml.LeanSvmJit.SbpfSem use eval_jcc64
+from Binding.Alu use val
+from Binding.Model use eqb, ifb
+
+pub jeq-beq : (a b : UInt64) → eval_jcc64 JmpCond-eq-con a b ≡ Nat-beq (val a) (val b)
+jeq-beq a b = refl
+
+pub jne-beq : (a b : UInt64) → eval_jcc64 JmpCond-ne-con a b ≡ ifb (Nat-beq (val a) (val b)) false true
+jne-beq a b = refl
+
+pub eqb-beq : (a b : ℕ) → eqb a b ≡ Nat-beq a b
+eqb-beq zero zero = refl
+eqb-beq zero (suc b) = refl
+eqb-beq (suc a) zero = refl
+eqb-beq (suc a) (suc b) = eqb-beq a b
+
+-- The spec's branch on a Bool, as the model's ifb.
+pub bite : (b : Bool) (T N : ℕ) → ite {0} {α = ℕ} (Eqᵖ {0} Bool b true) ⦃h = inst_decidable_eq_bool b true⦄ T N ≡ ifb b T N
+bite true T N = refl
+bite false T N = refl
+
+pub ifb-not : (B : Bool) (T N : ℕ) → ifb (ifb B false true) T N ≡ ifb B N T
+ifb-not true T N = refl
+ifb-not false T N = refl

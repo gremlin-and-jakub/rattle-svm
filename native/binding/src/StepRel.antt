@@ -15,6 +15,22 @@ from Binding.Regs use aget, aset
 from Binding.State use StateRel, RegRel, put, at, state-set-reg, state-charge, reg-read, u8-idx
 from Binding.Model use MState, MOut, mcont, mhalt, setreg, setpc, charge
 from Binding.Region use ble-false
+from Binding.Step use v3p, chg, addi-spec, addr-spec, subi-spec, subr-spec, movi-spec, movr-spec, ja-spec, jeqi-spec, jeqr-spec, jnei-spec, jner-spec
+from Binding.Jcc use jeq-beq, jne-beq, eqb-beq, bite, ifb-not
+from Binding.Ints use jt, jump-val
+from ml.LeanSvmJit.Sbpf use jump_target_pc, JmpCond-eq-con, JmpCond-ne-con
+from ml.LeanSvmJit.SbpfSem use eval_jcc64
+from ml.Base.Nat use Nat-beq
+from Binding.Model use enc, exec, addi, addr, subi, subr, movi, movr, ja, jeqi, jeqr, jnei, jner, ifb, eqb
+from Binding.Alu use add64-val, sub64-val
+from Binding.Ints use sx32, sext32-val
+from ml.Init.Prelude use Option-some-con
+from ml.Init.Data.UInt.Basic use UInt64-add, UInt64-sub
+from ml.LeanSvmJit.SbpfSem use sext32_to64
+from ml.Init.Data.SInt.Basic use Int64-dec_le, Int64-of_nat, Int64-sub
+from ml.LeanSvmJit.Sbpf use VerifiedProgram
+from ml.LeanSvmJit.SbpfSem use SyscallHandler
+from Binding.StepBody use step-body
 use native.Nat as L
 
 -- The state relation on a model state.
@@ -55,3 +71,128 @@ write-pc s M R d x v hd hx e p p' ep =
 pub set-pc : (s : VmState) (M : MState) → SRel s M → (p p' : ℕ) → p ≡ p'
     → SRel (record { regs = s.regs; pc = p; cu = s.cu; frames = s.frames; mem = s.mem }) (setpc M p')
 set-pc s M R p p' ep = ( R.0 , ( ep , R.1.1 ) )
+
+-- Any outcome equal to "continue with register d set to v (val v = x), pc + 1, cu charged" is related
+-- to the model's "set register d to x, pc + 1" on the charged state.
+pub alu-ok : (o : StepOutcome) (st : VmState) (M : MState) (d x : ℕ) (v : UInt64)
+    → SRel st M → d < 11 → x < 2 ^ 64 → val v ≡ x → 0 < M.cu
+    → o ≡ StepOutcome-cont-con (record { regs = aset st.regs (u8v (UInt8-of_nat d)) v;
+          pc = Nat-add st.pc 1; cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem })
+    → OutRel o (mcont (setpc (setreg (charge M) d x) (M.pc + 1)))
+alu-ok o st M d x v R hd hx e hc eo =
+    subst (λ q. OutRel q (mcont (setpc (setreg (charge M) d x) (M.pc + 1)))) (sym eo)
+      (write-pc (chg st) (charge M) (state-charge st M.regs M.pc M.cu M.ro M.st M.hp M.inp R hc) d x v hd hx e
+         (Nat-add st.pc 1) (M.pc + 1) (Nat-add_native st.pc 1 ∙ ap (λ q. 1 + q) R.1.0 ∙ omega))
+
+-- The six register-writing forms of the spike: under the relation, with the cu and pc tests passed,
+-- the spec's step and the model's exec on the charged state agree.
+pub addi-ok : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (d i : ℕ)
+    → SRel st M → d < 11 → i < 2 ^ 32
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false → 0 < M.cu
+    → OutRel (step-body (v3p prog) sys st (Option-some-con (enc (addi d i)))) (exec (addi d i) (charge M))
+addi-ok prog sys st M d i R hd hi c p hc =
+    alu-ok _ st M d ((at M.regs d + sx32 i) % 2 ^ 64) (UInt64-add (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i }))) R hd
+      (subst (λ y. y < 2 ^ 64) (add64-val (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i })) ∙ ap (λ a. (a + val (sext32_to64 (record { to_u_int32 = UInt32-of_nat i }))) % 2 ^ 64) (get-reg st M R d hd) ∙ ap (λ b. (at M.regs d + b) % 2 ^ 64) (sext32-val (record { to_u_int32 = UInt32-of_nat i }) ∙ ap sx32 (u32-of i hi))) (val-lt (UInt64-add (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i }))))) (add64-val (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i })) ∙ ap (λ a. (a + val (sext32_to64 (record { to_u_int32 = UInt32-of_nat i }))) % 2 ^ 64) (get-reg st M R d hd) ∙ ap (λ b. (at M.regs d + b) % 2 ^ 64) (sext32-val (record { to_u_int32 = UInt32-of_nat i }) ∙ ap sx32 (u32-of i hi))) hc (addi-spec prog sys st d i c p)
+
+pub addr-ok : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (d r : ℕ)
+    → SRel st M → d < 11 → r < 11
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false → 0 < M.cu
+    → OutRel (step-body (v3p prog) sys st (Option-some-con (enc (addr d r)))) (exec (addr d r) (charge M))
+addr-ok prog sys st M d r R hd hr c p hc =
+    alu-ok _ st M d ((at M.regs d + at M.regs r) % 2 ^ 64) (UInt64-add (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r)))) R hd
+      (subst (λ y. y < 2 ^ 64) (add64-val (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r))) ∙ ap (λ a. (a + val (aget st.regs (u8v (UInt8-of_nat r)))) % 2 ^ 64) (get-reg st M R d hd) ∙ ap (λ b. (at M.regs d + b) % 2 ^ 64) (get-reg st M R r hr)) (val-lt (UInt64-add (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r)))))) (add64-val (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r))) ∙ ap (λ a. (a + val (aget st.regs (u8v (UInt8-of_nat r)))) % 2 ^ 64) (get-reg st M R d hd) ∙ ap (λ b. (at M.regs d + b) % 2 ^ 64) (get-reg st M R r hr)) hc (addr-spec prog sys st d r c p)
+
+pub subi-ok : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (d i : ℕ)
+    → SRel st M → d < 11 → i < 2 ^ 32
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false → 0 < M.cu
+    → OutRel (step-body (v3p prog) sys st (Option-some-con (enc (subi d i)))) (exec (subi d i) (charge M))
+subi-ok prog sys st M d i R hd hi c p hc =
+    alu-ok _ st M d ((at M.regs d + 2 ^ 64 - sx32 i) % 2 ^ 64) (UInt64-sub (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i }))) R hd
+      (subst (λ y. y < 2 ^ 64) (sub64-val (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i })) ∙ ap (λ a. (a + 2 ^ 64 - val (sext32_to64 (record { to_u_int32 = UInt32-of_nat i }))) % 2 ^ 64) (get-reg st M R d hd) ∙ ap (λ b. (at M.regs d + 2 ^ 64 - b) % 2 ^ 64) (sext32-val (record { to_u_int32 = UInt32-of_nat i }) ∙ ap sx32 (u32-of i hi))) (val-lt (UInt64-sub (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i }))))) (sub64-val (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i })) ∙ ap (λ a. (a + 2 ^ 64 - val (sext32_to64 (record { to_u_int32 = UInt32-of_nat i }))) % 2 ^ 64) (get-reg st M R d hd) ∙ ap (λ b. (at M.regs d + 2 ^ 64 - b) % 2 ^ 64) (sext32-val (record { to_u_int32 = UInt32-of_nat i }) ∙ ap sx32 (u32-of i hi))) hc (subi-spec prog sys st d i c p)
+
+pub subr-ok : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (d r : ℕ)
+    → SRel st M → d < 11 → r < 11
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false → 0 < M.cu
+    → OutRel (step-body (v3p prog) sys st (Option-some-con (enc (subr d r)))) (exec (subr d r) (charge M))
+subr-ok prog sys st M d r R hd hr c p hc =
+    alu-ok _ st M d ((at M.regs d + 2 ^ 64 - at M.regs r) % 2 ^ 64) (UInt64-sub (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r)))) R hd
+      (subst (λ y. y < 2 ^ 64) (sub64-val (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r))) ∙ ap (λ a. (a + 2 ^ 64 - val (aget st.regs (u8v (UInt8-of_nat r)))) % 2 ^ 64) (get-reg st M R d hd) ∙ ap (λ b. (at M.regs d + 2 ^ 64 - b) % 2 ^ 64) (get-reg st M R r hr)) (val-lt (UInt64-sub (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r)))))) (sub64-val (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r))) ∙ ap (λ a. (a + 2 ^ 64 - val (aget st.regs (u8v (UInt8-of_nat r)))) % 2 ^ 64) (get-reg st M R d hd) ∙ ap (λ b. (at M.regs d + 2 ^ 64 - b) % 2 ^ 64) (get-reg st M R r hr)) hc (subr-spec prog sys st d r c p)
+
+pub movi-ok : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (d i : ℕ)
+    → SRel st M → d < 11 → i < 2 ^ 32
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false → 0 < M.cu
+    → OutRel (step-body (v3p prog) sys st (Option-some-con (enc (movi d i)))) (exec (movi d i) (charge M))
+movi-ok prog sys st M d i R hd hi c p hc =
+    alu-ok _ st M d (sx32 i) ((sext32_to64 (record { to_u_int32 = UInt32-of_nat i }))) R hd
+      (subst (λ y. y < 2 ^ 64) ((sext32-val (record { to_u_int32 = UInt32-of_nat i }) ∙ ap sx32 (u32-of i hi))) (val-lt ((sext32_to64 (record { to_u_int32 = UInt32-of_nat i }))))) ((sext32-val (record { to_u_int32 = UInt32-of_nat i }) ∙ ap sx32 (u32-of i hi))) hc (movi-spec prog sys st d i c p)
+
+pub movr-ok : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (d r : ℕ)
+    → SRel st M → d < 11 → r < 11
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false → 0 < M.cu
+    → OutRel (step-body (v3p prog) sys st (Option-some-con (enc (movr d r)))) (exec (movr d r) (charge M))
+movr-ok prog sys st M d r R hd hr c p hc =
+    alu-ok _ st M d (at M.regs r) ((aget st.regs (u8v (UInt8-of_nat r)))) R hd
+      (subst (λ y. y < 2 ^ 64) (get-reg st M R r hr) (val-lt ((aget st.regs (u8v (UInt8-of_nat r)))))) (get-reg st M R r hr) hc (movr-spec prog sys st d r c p)
+
+
+-- Any outcome equal to "continue with pc q (= q'), registers and memory kept, cu charged" is related
+-- to the model's "set pc to q'" on the charged state.
+pub pc-ok : (o : StepOutcome) (st : VmState) (M : MState) (q q' : ℕ)
+    → SRel st M → 0 < M.cu → q ≡ q'
+    → o ≡ StepOutcome-cont-con (record { regs = st.regs; pc = q; cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem })
+    → OutRel o (mcont (setpc (charge M) q'))
+pc-ok o st M q q' R hc e eo =
+    subst (λ z. OutRel z (mcont (setpc (charge M) q'))) (sym eo)
+      (set-pc (chg st) (charge M) (state-charge st M.regs M.pc M.cu M.ro M.st M.hp M.inp R hc) q q' e)
+
+pub ifb-cong : (b b' : Bool) (T T' N N' : ℕ) → b ≡ b' → T ≡ T' → N ≡ N' → ifb b T N ≡ ifb b' T' N'
+ifb-cong b b' T T' N N' eb et en = ap (λ z. ifb z T N) eb ∙ ap (λ z. ifb b' z N) et ∙ ap (λ z. ifb b' T' z) en
+
+-- The next pc and the jump target, through the relation's pc.
+pub next-pc : (st : VmState) (M : MState) → SRel st M → Nat-add st.pc 1 ≡ M.pc + 1
+next-pc st M R = Nat-add_native st.pc 1 ∙ ap (λ q. 1 + q) R.1.0 ∙ omega
+
+pub target-pc : (st : VmState) (M : MState) → SRel st M → (o : ℕ) → o < 2 ^ 16
+    → jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o }) ≡ jt M.pc o
+target-pc st M R o ho = jump-val st.pc (record { to_u_int16 = UInt16-of_nat o }) ∙ ap (jt st.pc) (u16-of o ho) ∙ ap (λ z. jt z o) R.1.0
+
+-- The five jumps of the spike: under the relation, with the cu and pc tests passed, the spec's step and
+-- the model's exec on the charged state agree.
+pub ja-ok : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (o : ℕ)
+    → SRel st M → o < 2 ^ 16
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false → 0 < M.cu
+    → OutRel (step-body (v3p prog) sys st (Option-some-con (enc (ja o)))) (exec (ja o) (charge M))
+ja-ok prog sys st M o R ho c p hc = pc-ok _ st M _ (jt M.pc o) R hc (target-pc st M R o ho) (ja-spec prog sys st o c p)
+
+pub jeqi-ok : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (d o i : ℕ)
+    → SRel st M → d < 11 → o < 2 ^ 16 → i < 2 ^ 32
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false → 0 < M.cu
+    → OutRel (step-body (v3p prog) sys st (Option-some-con (enc (jeqi d o i)))) (exec (jeqi d o i) (charge M))
+jeqi-ok prog sys st M d o i R hd ho hi c p hc = pc-ok _ st M _ (ifb (eqb (at M.regs d) (sx32 i)) (jt M.pc o) (M.pc + 1)) R hc
+    (bite (eval_jcc64 JmpCond-eq-con (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i }))) (jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o })) (Nat-add st.pc 1) ∙ ifb-cong _ _ (jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o })) (jt M.pc o) (Nat-add st.pc 1) (M.pc + 1) (jeq-beq (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i })) ∙ ap (λ x. Nat-beq x (val (sext32_to64 (record { to_u_int32 = UInt32-of_nat i })))) (get-reg st M R d hd) ∙ ap (Nat-beq (at M.regs d)) ((sext32-val (record { to_u_int32 = UInt32-of_nat i }) ∙ ap sx32 (u32-of i hi))) ∙ sym (eqb-beq (at M.regs d) (sx32 i))) (target-pc st M R o ho) (next-pc st M R))
+    (jeqi-spec prog sys st d o i c p)
+
+pub jeqr-ok : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (d r o : ℕ)
+    → SRel st M → d < 11 → r < 11 → o < 2 ^ 16
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false → 0 < M.cu
+    → OutRel (step-body (v3p prog) sys st (Option-some-con (enc (jeqr d r o)))) (exec (jeqr d r o) (charge M))
+jeqr-ok prog sys st M d r o R hd hr ho c p hc = pc-ok _ st M _ (ifb (eqb (at M.regs d) (at M.regs r)) (jt M.pc o) (M.pc + 1)) R hc
+    (bite (eval_jcc64 JmpCond-eq-con (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r)))) (jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o })) (Nat-add st.pc 1) ∙ ifb-cong _ _ (jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o })) (jt M.pc o) (Nat-add st.pc 1) (M.pc + 1) (jeq-beq (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r))) ∙ ap (λ x. Nat-beq x (val (aget st.regs (u8v (UInt8-of_nat r))))) (get-reg st M R d hd) ∙ ap (Nat-beq (at M.regs d)) (get-reg st M R r hr) ∙ sym (eqb-beq (at M.regs d) (at M.regs r))) (target-pc st M R o ho) (next-pc st M R))
+    (jeqr-spec prog sys st d r o c p)
+
+pub jnei-ok : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (d o i : ℕ)
+    → SRel st M → d < 11 → o < 2 ^ 16 → i < 2 ^ 32
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false → 0 < M.cu
+    → OutRel (step-body (v3p prog) sys st (Option-some-con (enc (jnei d o i)))) (exec (jnei d o i) (charge M))
+jnei-ok prog sys st M d o i R hd ho hi c p hc = pc-ok _ st M _ (ifb (eqb (at M.regs d) (sx32 i)) (M.pc + 1) (jt M.pc o)) R hc
+    (bite (eval_jcc64 JmpCond-ne-con (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i }))) (jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o })) (Nat-add st.pc 1) ∙ ap (λ z. ifb z (jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o })) (Nat-add st.pc 1)) (jne-beq (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i }))) ∙ ifb-not (Nat-beq (val (aget st.regs (u8v (UInt8-of_nat d)))) (val (sext32_to64 (record { to_u_int32 = UInt32-of_nat i })))) (jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o })) (Nat-add st.pc 1) ∙ ifb-cong _ _ (Nat-add st.pc 1) (M.pc + 1) (jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o })) (jt M.pc o) (ap (λ x. Nat-beq x (val (sext32_to64 (record { to_u_int32 = UInt32-of_nat i })))) (get-reg st M R d hd) ∙ ap (Nat-beq (at M.regs d)) ((sext32-val (record { to_u_int32 = UInt32-of_nat i }) ∙ ap sx32 (u32-of i hi))) ∙ sym (eqb-beq (at M.regs d) (sx32 i))) (next-pc st M R) (target-pc st M R o ho))
+    (jnei-spec prog sys st d o i c p)
+
+pub jner-ok : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (d r o : ℕ)
+    → SRel st M → d < 11 → r < 11 → o < 2 ^ 16
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false → 0 < M.cu
+    → OutRel (step-body (v3p prog) sys st (Option-some-con (enc (jner d r o)))) (exec (jner d r o) (charge M))
+jner-ok prog sys st M d r o R hd hr ho c p hc = pc-ok _ st M _ (ifb (eqb (at M.regs d) (at M.regs r)) (M.pc + 1) (jt M.pc o)) R hc
+    (bite (eval_jcc64 JmpCond-ne-con (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r)))) (jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o })) (Nat-add st.pc 1) ∙ ap (λ z. ifb z (jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o })) (Nat-add st.pc 1)) (jne-beq (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r)))) ∙ ifb-not (Nat-beq (val (aget st.regs (u8v (UInt8-of_nat d)))) (val (aget st.regs (u8v (UInt8-of_nat r))))) (jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o })) (Nat-add st.pc 1) ∙ ifb-cong _ _ (Nat-add st.pc 1) (M.pc + 1) (jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o })) (jt M.pc o) (ap (λ x. Nat-beq x (val (aget st.regs (u8v (UInt8-of_nat r))))) (get-reg st M R d hd) ∙ ap (Nat-beq (at M.regs d)) (get-reg st M R r hr) ∙ sym (eqb-beq (at M.regs d) (at M.regs r))) (next-pc st M R) (target-pc st M R o ho))
+    (jner-spec prog sys st d r o c p)
+

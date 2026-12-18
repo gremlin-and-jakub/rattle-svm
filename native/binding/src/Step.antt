@@ -5,11 +5,17 @@ from ml.Base.Data use Bool, false, true
 from ml.Base.Nat use Nat-ble
 from ml.Init.Prelude use Array, Array-get!internal, Option, Option-coded, Option-some-con, Option-none-con, inst_inhabited_option, Nat-dec_le, Nat-dec_lt, Array-size
 from ml.Init.Data.SInt.Basic use Int64-dec_le, Int64-of_nat, Int64-sub
-from Binding.Model use enc, MInsn, addi
+from Binding.Model use enc, MInsn, addi, addr, subi, subr, movi, movr, ja, jeqi, jeqr, jnei, jner
+from ml.LeanSvmJit.Sbpf use jump_target_pc, JmpCond-eq-con, JmpCond-ne-con
+from ml.LeanSvmJit.SbpfSem use eval_jcc64
+from ml.Init.Prelude use ite, inst_decidable_eq_bool
+from ml.Base.Logic use Eqᵖ
+from ml.Init.Data.UInt.BasicAux use UInt16-of_nat
+from ml.Base.Data use Bool, true
 from Binding.Regs use aget, aset
 from ml.Init.Data.UInt.BasicAux use UInt8-to_nat as u8v, UInt32-of_nat
 from ml.Init.Prelude use UInt8-of_nat
-from ml.Init.Data.UInt.Basic use UInt64-add
+from ml.Init.Data.UInt.Basic use UInt64-add, UInt64-sub
 from ml.LeanSvmJit.SbpfSem use sext32_to64
 from ml.Base.Nat use Nat-add
 from ml.LeanSvmJit.Sbpf use Version-v3-con, VerifiedProgram, LeanSvmJit-Sbpf-Insn, LeanSvmJit-Sbpf-Insn-coded, Insn-exit-con
@@ -46,11 +52,84 @@ step-v3 prog sys st e = ap (λ v. step_insn (record { version = v; entry_pc = pr
 abbrev pub chg : VmState → VmState
 chg st = record { regs = st.regs; pc = st.pc; cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem }
 
-probe-add : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (d i : ℕ)
-    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false
-    → Nat-ble prog.num_slots st.pc ≡ false
+-- The six register-writing forms, after the cu and pc tests pass: the spec continues with register d
+-- set to the computed word, pc + 1, cu charged, frames and memory kept (computation).
+pub addi-spec : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (d i : ℕ)
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false
     → step-body (v3p prog) sys st (Option-some-con (enc (addi d i)))
-      ≡ StepOutcome-cont-con (record { regs = aset st.regs (u8v (UInt8-of_nat d))
-            (UInt64-add (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i })));
+      ≡ StepOutcome-cont-con (record { regs = aset st.regs (u8v (UInt8-of_nat d)) (UInt64-add (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i })));
           pc = Nat-add st.pc 1; cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem })
-probe-add prog sys st d i c p = ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+addi-spec prog sys st d i c p = ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+
+pub addr-spec : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (d r : ℕ)
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false
+    → step-body (v3p prog) sys st (Option-some-con (enc (addr d r)))
+      ≡ StepOutcome-cont-con (record { regs = aset st.regs (u8v (UInt8-of_nat d)) (UInt64-add (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r))));
+          pc = Nat-add st.pc 1; cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem })
+addr-spec prog sys st d r c p = ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+
+pub subi-spec : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (d i : ℕ)
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false
+    → step-body (v3p prog) sys st (Option-some-con (enc (subi d i)))
+      ≡ StepOutcome-cont-con (record { regs = aset st.regs (u8v (UInt8-of_nat d)) (UInt64-sub (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i })));
+          pc = Nat-add st.pc 1; cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem })
+subi-spec prog sys st d i c p = ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+
+pub subr-spec : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (d r : ℕ)
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false
+    → step-body (v3p prog) sys st (Option-some-con (enc (subr d r)))
+      ≡ StepOutcome-cont-con (record { regs = aset st.regs (u8v (UInt8-of_nat d)) (UInt64-sub (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r))));
+          pc = Nat-add st.pc 1; cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem })
+subr-spec prog sys st d r c p = ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+
+pub movi-spec : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (d i : ℕ)
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false
+    → step-body (v3p prog) sys st (Option-some-con (enc (movi d i)))
+      ≡ StepOutcome-cont-con (record { regs = aset st.regs (u8v (UInt8-of_nat d)) ((sext32_to64 (record { to_u_int32 = UInt32-of_nat i })));
+          pc = Nat-add st.pc 1; cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem })
+movi-spec prog sys st d i c p = ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+
+pub movr-spec : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (d r : ℕ)
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false
+    → step-body (v3p prog) sys st (Option-some-con (enc (movr d r)))
+      ≡ StepOutcome-cont-con (record { regs = aset st.regs (u8v (UInt8-of_nat d)) ((aget st.regs (u8v (UInt8-of_nat r))));
+          pc = Nat-add st.pc 1; cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem })
+movr-spec prog sys st d r c p = ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+
+
+-- Jumps, after the cu and pc tests pass: registers and memory kept, cu charged, pc the target or pc + 1.
+pub ja-spec : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (o : ℕ)
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false
+    → step-body (v3p prog) sys st (Option-some-con (enc (ja o)))
+      ≡ StepOutcome-cont-con (record { regs = st.regs; pc = jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o });
+          cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem })
+ja-spec prog sys st o c p = ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+
+pub jeqi-spec : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (d o i : ℕ)
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false
+    → step-body (v3p prog) sys st (Option-some-con (enc (jeqi d o i)))
+      ≡ StepOutcome-cont-con (record { regs = st.regs; pc = ite {0} {α = ℕ} (Eqᵖ {0} Bool (eval_jcc64 JmpCond-eq-con (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i }))) true) ⦃h = inst_decidable_eq_bool (eval_jcc64 JmpCond-eq-con (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i }))) true⦄ (jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o })) (Nat-add st.pc 1);
+          cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem })
+jeqi-spec prog sys st d o i c p = ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+
+pub jeqr-spec : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (d r o : ℕ)
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false
+    → step-body (v3p prog) sys st (Option-some-con (enc (jeqr d r o)))
+      ≡ StepOutcome-cont-con (record { regs = st.regs; pc = ite {0} {α = ℕ} (Eqᵖ {0} Bool (eval_jcc64 JmpCond-eq-con (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r)))) true) ⦃h = inst_decidable_eq_bool (eval_jcc64 JmpCond-eq-con (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r)))) true⦄ (jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o })) (Nat-add st.pc 1);
+          cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem })
+jeqr-spec prog sys st d r o c p = ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+
+pub jnei-spec : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (d o i : ℕ)
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false
+    → step-body (v3p prog) sys st (Option-some-con (enc (jnei d o i)))
+      ≡ StepOutcome-cont-con (record { regs = st.regs; pc = ite {0} {α = ℕ} (Eqᵖ {0} Bool (eval_jcc64 JmpCond-ne-con (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i }))) true) ⦃h = inst_decidable_eq_bool (eval_jcc64 JmpCond-ne-con (aget st.regs (u8v (UInt8-of_nat d))) (sext32_to64 (record { to_u_int32 = UInt32-of_nat i }))) true⦄ (jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o })) (Nat-add st.pc 1);
+          cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem })
+jnei-spec prog sys st d o i c p = ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+
+pub jner-spec : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (d r o : ℕ)
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false
+    → step-body (v3p prog) sys st (Option-some-con (enc (jner d r o)))
+      ≡ StepOutcome-cont-con (record { regs = st.regs; pc = ite {0} {α = ℕ} (Eqᵖ {0} Bool (eval_jcc64 JmpCond-ne-con (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r)))) true) ⦃h = inst_decidable_eq_bool (eval_jcc64 JmpCond-ne-con (aget st.regs (u8v (UInt8-of_nat d))) (aget st.regs (u8v (UInt8-of_nat r)))) true⦄ (jump_target_pc st.pc (record { to_u_int16 = UInt16-of_nat o })) (Nat-add st.pc 1);
+          cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem })
+jner-spec prog sys st d r o c p = ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+
