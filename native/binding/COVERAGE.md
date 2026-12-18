@@ -56,24 +56,24 @@ Memory: a load reads the first of stack, input, heap, rodata whose 8 bytes fit (
 - **Register nibble above 10 in a used field**: `WF` fails, so `step-ok` does not apply. The spec's static verifier (`checkInsnStatic`) also rejects it. Fields a form does not use (for example dst of `ja`) are unconstrained, as in the spec.
 - **Writes to r10 under v3**: the spec's verifier rejects them, since `manualStackFrameBump v3 = false`. `step-ok` covers them anyway: `WF` asks only for registers below 11, so the execution theorem is stronger than needed here. Whether the implementation rejects exactly the programs the spec's verifier rejects is program-level and not covered here.
 - **Jump to a target outside the program**: the spec's verifier rejects it. At run time both sides would halt with executionOverrun at the next step (`case-over`). A negative target clamps to 0 on both sides.
-- **Exit with call frames, calls, syscalls**: `StateRel` requires zero frames. None of the 14 forms pushes one, so the frame-pop exit path is unreachable from related states.
-- **invalidCallTarget (a none slot)**: unreachable under `Encodes`, because every slot below `num_slots` holds an instruction and pc ≥ `num_slots` is an overrun first.
+- **Exit with a saved frame** (review 7854862837): with positive cu the spec *continues*, popping the frame and setting pc to `return_pc`. `OneStep.exit-frame-cont` checks that it is a `cont` outcome, so a model that halts on every exit would be wrong there. This branch is a precise gap: `step-ok` does not cover it, because `StateRel` requires zero frames (`OneStep.rel-no-frames`). The reachable case is narrower. `step-ok`'s continuing outcomes are related again, so they have zero frames, and none of the 14 forms pushes one. So from an initial state with empty frames the branch never arises. Lifting that to all runs is P0-06 (induction over `step-ok`). Calls and syscalls are outside the subset.
+- **invalidCallTarget, an in-range slot with no instruction** (review 7855012797): with positive cu the spec halts `invalid_call_target` on the *uncharged* state (`OneStep.invalid-slot`). It is unreachable under `Encodes`: `OneStep.encodes-some` shows every slot below `num_slots` holds an instruction. `Model.slot`'s default (exit) is read only at pc < plen P, where `Encodes` fixes the instruction, so it is never used. At pc ≥ `num_slots` the overrun comes first. `Encodes` is the one shared program relation: equal slot counts, and for every in-range pc a `WF` model instruction whose encoding is the actual lookup. Deriving it from `verifyProgram` (admission) is the open gap below.
 - **Version other than v3**: `step-ok` requires `prog.version = v3`, and `dec-ok` is stated for v3.
 
 ## Dependency audit (`antt print --standalone`, from clean, at the tested commit)
 
-131 public declarations in Model, Step, Ints, Jcc, StepRel, Mem, Wr8, MemStep, OneStep and Decode:
+136 public declarations in Model, Step, Ints, Jcc, StepRel, Mem, Wr8, MemStep, OneStep and Decode:
 
 - 37 reach no axiom
-- 38 reach `Prim.Axiom.lem` only
-- 56 reach `lem` and `ml.Base.Choice.eps`. Every one of these states something about `step_insn`, `eval_jcc64` or `decode_at`, or about their copies `step-body` and `dec-body`. Those spec definitions reach `eps` themselves, so `eps` enters through the specification. This is allowance T4. No proof of ours adds it.
+- 41 reach `Prim.Axiom.lem` only
+- 58 reach `lem` and `ml.Base.Choice.eps`. Every one of these states something about `step_insn`, `eval_jcc64` or `decode_at`, or about their copies `step-body` and `dec-body`. Those spec definitions reach `eps` themselves, so `eps` enters through the specification. This is allowance T4. No proof of ours adds it.
 - none reaches `Prim.Axiom.ac`
 
 No hole, admitted or skipped proof, postulate or trusted annotation was used. No new ledger entry was needed.
 
 ## Negative controls (`python3 -B tools/negative-controls.py`)
 
-Each control makes one wrong change on a temporary copy. The checker must refuse the named declaration (`--no-cache`):
+Each of the 12 controls makes one wrong change on a temporary copy. The checker must refuse the named declaration (`--no-cache`):
 
 | control | refused |
 |---|---|
@@ -87,6 +87,8 @@ Each control makes one wrong change on a temporary copy. The checker must refuse
 | load tries input before stack | `ldx-ok` |
 | store ignores the writable flag | `stx-ok` |
 | 8-byte write puts byte 7 at offset 6 | `wr8-in7` |
+| exit with a saved frame halts | `exit-frame-cont` |
+| in-range missing slot charges cu | `invalid-slot` |
 
 ## Open (not claimed by P0-05)
 

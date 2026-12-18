@@ -9,10 +9,11 @@ from std.List use List
 from ml.Base.Data use Bool, false, true
 from ml.Base.Nat use Nat-ble
 from ml.Base.NatLaws use ble_of_le
-from ml.Init.Prelude use Option-some-con, Array-size, Nat-dec_le
+from ml.Init.Prelude use Option-some-con, Option-none-con, Array-size, Nat-dec_le, Nat-dec_lt
+from Binding.Mem use ft
 from ml.Init.Data.SInt.Basic use Int64-dec_le, Int64-of_nat
 from ml.LeanSvmJit.Sbpf use VerifiedProgram, Version-v3-con
-from ml.LeanSvmJit.SbpfSem use step_insn, SyscallHandler, VmState, StepOutcome, StepOutcome-halt-con, ExitCode-ok-con, ExitCode-out_of_compute-con, ExitCode-execution_overrun-con
+from ml.LeanSvmJit.SbpfSem use step_insn, SyscallHandler, VmState, StepOutcome, StepOutcome-cont-con, StepOutcome-halt-con, ExitCode-ok-con, ExitCode-out_of_compute-con, ExitCode-execution_overrun-con, ExitCode-invalid_call_target-con
 from Binding.Region use ite-true, ite-false, ble-false
 from Binding.State use cu-test-zero, cu-test-neg, cu-test-pos, state-charge
 from Binding.Step use v3p, chg, lookup, step-v3, step-at, exit-spec
@@ -133,3 +134,41 @@ step-ok prog sys st M P ev E R =
             go3 : (M.pc < plen P) ⊎ (plen P ≤ M.pc) → OutRel (step_insn (v3p prog) sys st) (mstep P M)
             go3 (inl h) = case-run prog sys st M P E R hpos hlt h
             go3 (inr h) = case-over prog sys st M P E R hpos hlt h
+
+-- Controls from review (issue #2, comments 7854862837 and 7855012797).
+
+abbrev pub is-cont : StepOutcome → Bool
+is-cont (StepOutcome-cont-con s) = true
+is-cont (StepOutcome-halt-con c s) = false
+
+-- exit with a saved frame and positive cu: the spec CONTINUES (pops the frame, pc := return_pc).
+-- So a model that halts on every exit would be wrong there. StateRel requires zero frames, so this
+-- branch is outside step-ok: a precise gap, not covered. It is unreachable from related states,
+-- because step-ok's continuing outcomes are again related (zero frames) and none of the 14 forms
+-- pushes a frame.
+pub exit-frame-cont : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (n : ℕ)
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false
+    → Array-size st.frames ≡ suc n
+    → is-cont (step-body (v3p prog) sys st (Option-some-con (enc exit))) ≡ true
+exit-frame-cont prog sys st n c p z = ap is-cont
+    (ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+     ∙ ite-true _ (Nat-dec_lt 0 (Array-size st.frames)) _ _ (ap (Nat-ble 1) z))
+
+-- Related states have no saved frame, so the branch above never arises under the relation.
+pub rel-no-frames : (st : VmState) (M : MState) → SRel st M → Array-size st.frames ≡ 0
+rel-no-frames st M R = R.1.1.1.0
+
+-- An in-range slot with no instruction and positive cu: the spec halts invalidCallTarget on the
+-- UNCHARGED state. Under Encodes every slot below num_slots holds an instruction, so this is
+-- unreachable in step-ok (and Model.slot's default is only read at pc < plen P, never used).
+pub invalid-slot : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState)
+    → lookup prog st.pc ≡ Option-none-con
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false
+    → step_insn (v3p prog) sys st ≡ StepOutcome-halt-con ExitCode-invalid_call_target-con st
+invalid-slot prog sys st e c p = ap (step-body (v3p prog) sys st) e
+    ∙ ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+
+pub encodes-some : (prog : VerifiedProgram) (P : List MInsn) → Encodes prog P → (k : ℕ) → k < prog.num_slots
+    → lookup prog k ≡ Option-none-con → ⊥
+encodes-some prog P E k h e = ft (sym (ap (λ x. elim x as (λ _. Bool) [ Option-none-con ↦ false | Option-some-con y ↦ true ])
+    (sym ((E.1 k (subst (λ z. k < z) E.0 h)).0) ∙ e)))

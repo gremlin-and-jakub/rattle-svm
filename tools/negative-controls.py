@@ -48,6 +48,12 @@ CONTROLS = [
      '(ifb M.st.1.1 (mcont', '(ifb true (mcont', 'stx-ok'),
     ('memory: 8-byte write puts byte 7 at offset 6', 'src/Model.antt',
      '(k + 7) ((v / 2 ^ 56) % 2 ^ 8)', '(k + 6) ((v / 2 ^ 56) % 2 ^ 8)', 'wr8-in7'),
+    ('exit with a saved frame halts', 'src/OneStep.antt',
+     '    → is-cont (step-body (v3p prog) sys st (Option-some-con (enc exit))) ≡ true',
+     '    → is-cont (step-body (v3p prog) sys st (Option-some-con (enc exit))) ≡ false', 'exit-frame-cont'),
+    ('in-range missing slot charges cu', 'src/OneStep.antt',
+     '    → step_insn (v3p prog) sys st ≡ StepOutcome-halt-con ExitCode-invalid_call_target-con st',
+     '    → step_insn (v3p prog) sys st ≡ StepOutcome-halt-con ExitCode-invalid_call_target-con (chg st)', 'invalid-slot'),
 ]
 
 

@@ -12,7 +12,7 @@ check from clean, with `vendor/rattle` at its pin and AnTT's release build:
 
 These are AnTT binding results. [P0-03](../../board/README.md) requires a real Rattle function with a contract referring to these definitions. Verify the bootstrap status on the build rig. Keep allowed and reached axioms separate.
 
-## What is proved (Rattle 3237c14; `antt check --no-cache src`: 372 of 372, about 1.4–1.6 s)
+## What is proved (Rattle 3237c14; `antt check --no-cache src`: 377 of 377, about 1.4–1.6 s)
 
 | Lemma | Plain language | Axioms it rests on |
 |---|---|---|
@@ -54,6 +54,7 @@ These are AnTT binding results. [P0-03](../../board/README.md) requires a real R
 | `addi-ok` .. `jner-ok` (StepRel), `ldx-ok`, `stx-ok` (MemStep), `exit-ok`, `exec-ok` (OneStep) | each of the 14 forms: under the relation, with the cu and pc tests passed, spec and model outcomes are related | lem, eps |
 | `fits-off`, `fits-bound` (Mem); `wr8-len/out/in` (Wr8) | the model's first-fit test is the spec's offsetOf; the model's 8-byte list write keeps length, outside bytes, and puts byte i of v at off+i | lem / none |
 | `step-ok` (OneStep) | **one step**: for a v3 program encoding the model program and related states, `stepInsn` and `mstep` give related outcomes, including out of compute (cu bits 0 or ≥ 2^63), overrun, access violations (see COVERAGE.md) | lem, eps |
+| `exit-frame-cont`, `invalid-slot`, `encodes-some`, `rel-no-frames` (OneStep) | controls: exit with a saved frame continues in the spec (outside the relation, which has no frames); an in-range missing slot halts invalidCallTarget uncharged (unreachable under Encodes) | lem, eps |
 | `rrw`, `dec-ok` (Decode) | **decoder**: the raw word at pc has the model's byte fields; when `mdecode` accepts them as ins, `decodeAt v3` gives `ok (enc ins)` | lem, eps |
 
 "Axioms it rests on" is from `antt print --standalone src/Alu.antt NAME`. No lemma reaches `ac`.
