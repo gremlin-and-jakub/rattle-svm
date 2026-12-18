@@ -57,3 +57,13 @@ If an entry turns into a procedure with steps, make it a skill under `.claude/sk
 - Before interpreting a passing count, inventory the primary opcodes in the selected version. The [v3 census](../tools/phase0/README.md) checks one exact pinned file. Exit 3 means zero direct coverage. Preserve it and compare separately generated cases under their own population name.
 - Submit the tested revision first and reference its full SHA in a later [board record](../board/README.md). A review binds one evidence record. Recheck the combined code when the parent or tested source changes.
 - Keep a failed full build with a previous verdict present as a negative control. Read the build status before touching the verdict. Hash and run the same output. Record partial or missing observations explicitly.
+
+## Byte-level proofs against the translated spec (P0-04)
+
+- `omega` with many `/` and `%` by large constants (2^8 … 2^56) did not finish within minutes. Abstract instead: state the linear fact over plain variables (`lin8`, `sum8-congr` in `native/binding/src/Store.antt`), prove that one with `omega`, and instantiate it with the per-byte equations (`peel`). Each piece checks instantly.
+- A function defined by clauses is opaque unless declared `abbrev`. `nthv`, `idx`, `wbyte` and `st` need it so the spec's nested `set!` calls compute to them (`write8-st` is `refl`).
+- Unroll the spec's fixed write sequence into a step function indexed by k (`st`). Then size, footprint and contents are single inductions on k, not eight copies.
+- A recursive call cannot appear in a `where` block. Pass it in as an argument (`go … (λ lt. f … lt)`).
+- `in` is a keyword. Do not name a helper `in`.
+- A translated `<` proof (`El (Nat-Leᵖ …)`) converts to native with `Binding.Alu.le_native`, and back with `Nat-le_of_ble-eq_true … (ble_of_le …)`.
+- The translated `Nat-dec_lt` dispatch in `get!`/`set!` is handled with the `go (Nat-ble …) (…).reflects_decide.out refl` pattern, the same as `le_native`.

@@ -1,0 +1,115 @@
+-- Byte arrays of the specification as lists: reads, writes and sizes.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from ml.Init.Data.UInt.BasicAux use UInt8-to_nat
+from ml.Init.Prelude use List, List-cons-con, List-nil-con, List-length, List-set, UInt8, UInt8-coded
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Logic use ◌≢◌
+from ml.Init.Prelude use ByteArray, Array, Array-get_internal, Nat-dec_lt, Bool-Reflectsᵖ, Nat-Leᵖ, inst_inhabited_u_int8, inst_lt_nat
+from ml.Init.Data.Array.Set use Array-set
+from ml.Base.Notation use ◌<◌ as lean-lt
+from ml.Base.Data use Bool, false, true
+from ml.Base.Explicit use El
+from ml.Base.Nat use Nat-ble
+from ml.Base.NatLaws use lt_of_not_ble, ble_of_le
+from ml.Init.Prelude use Nat-le_of_ble-eq_true
+from Binding.Alu use le_native
+from ml.Init.Data.ByteArray.Basic use ByteArray-get!, ByteArray-set!
+
+L-le-of-lt-suc : {n k : ℕ} → n < suc k → n ≤ k
+L-le-of-lt-suc h = omega
+
+-- The k-th byte of a list as a natural, 0 past the end.
+abbrev pub nthv : List UInt8 → ℕ → ℕ
+nthv List-nil-con k = 0
+nthv (List-cons-con a l) zero = UInt8-to_nat a
+nthv (List-cons-con a l) (suc k) = nthv l k
+
+abbrev pub lset : List UInt8 → ℕ → UInt8 → List UInt8
+lset l n v = List-set ⦃cα = UInt8-coded⦄ l n v
+
+-- Setting a byte keeps the length.
+pub length-set : (l : List UInt8) (n : ℕ) (v : UInt8) → List-length (lset l n v) ≡ List-length l
+length-set List-nil-con n v = refl
+length-set (List-cons-con a l) zero v = refl
+length-set (List-cons-con a l) (suc n) v = ap suc (length-set l n v)
+
+-- Setting byte n, in range, makes byte n the new value.
+pub nth-set-same : (l : List UInt8) (n : ℕ) (v : UInt8) → n < List-length l → nthv (lset l n v) n ≡ UInt8-to_nat v
+nth-set-same List-nil-con n v h = absurd omega
+nth-set-same (List-cons-con a l) zero v h = refl
+nth-set-same (List-cons-con a l) (suc n) v h = nth-set-same l n v omega
+
+-- Setting byte n leaves every other byte as it was.
+pub nth-set-other : (l : List UInt8) (n j : ℕ) (v : UInt8) → j ≢ n → nthv (lset l n v) j ≡ nthv l j
+nth-set-other List-nil-con n j v h = refl
+nth-set-other (List-cons-con a l) zero zero v h = absurd (h refl)
+nth-set-other (List-cons-con a l) zero (suc j) v h = refl
+nth-set-other (List-cons-con a l) (suc n) zero v h = refl
+nth-set-other (List-cons-con a l) (suc n) (suc j) v h = nth-set-other l n j v (λ e. h (ap suc e))
+
+-- Setting a byte past the end changes nothing.
+pub set-oob : (l : List UInt8) (n : ℕ) (v : UInt8) → List-length l ≤ n → lset l n v ≡ l
+set-oob List-nil-con n v h = refl
+set-oob (List-cons-con a l) zero v h = absurd omega
+set-oob (List-cons-con a l) (suc n) v h = ap (List-cons-con a) (set-oob l n v omega)
+
+
+-- Past the end, `nthv` reads 0.
+pub nth-oob : (l : List UInt8) (k : ℕ) → List-length l ≤ k → nthv l k ≡ 0
+nth-oob List-nil-con k h = refl
+nth-oob (List-cons-con a l) zero h = absurd omega
+nth-oob (List-cons-con a l) (suc k) h = nth-oob l k omega
+
+-- In range, the translated array read is `nthv`.
+get-internal : (l : List UInt8) (k : ℕ) (h : lean-lt ⦃i = inst_lt_nat⦄ k (List-length l))
+    → UInt8-to_nat (Array-get_internal ⦃cα = UInt8-coded⦄ (record { to_list = l }) k h) ≡ nthv l k
+get-internal List-nil-con k h = absurd (omega only (le_native (suc k) 0 h.out))
+get-internal (List-cons-con a l) zero h = refl
+get-internal (List-cons-con a l) (suc k) h = get-internal l k (record { out = (Nat-le_of_ble-eq_true (suc k) (List-length l) (ble_of_le {a = suc k} {b = List-length l} (omega only (le_native (suc (suc k)) (List-length (List-cons-con a l)) h.out)))).out })
+
+-- The spec's `get!` on a byte array is `nthv` of its list, in range or not (Lean's default byte is 0).
+pub get-nth : (b : ByteArray) (k : ℕ) → UInt8-to_nat (ByteArray-get! b k) ≡ nthv b.data'.to_list k
+get-nth b k = go (Nat-ble (suc k) (List-length l)) (Nat-dec_lt k (List-length l)).reflects_decide.out refl
+  where
+    l : List UInt8
+    l = b.data'.to_list
+    go : (d : Bool) (r : El (Bool-Reflectsᵖ d (Nat-Leᵖ (suc k) (List-length l)))) → Nat-ble (suc k) (List-length l) ≡ d
+        → UInt8-to_nat ((elim d as (λ t. El (Bool-Reflectsᵖ t (Nat-Leᵖ (suc k) (List-length l))) → UInt8)
+            [ false ↦ λ _. inst_inhabited_u_int8.default
+            | true ↦ λ a1. Array-get_internal ⦃cα = UInt8-coded⦄ b.data' k (record { out = a1 }) ]) r)
+          ≡ nthv l k
+    go false r e = sym (nth-oob l k (L-le-of-lt-suc (lt_of_not_ble (suc k) (List-length l) e)))
+    go true r e = get-internal l k (record { out = r })
+
+pub set-list : (b : ByteArray) (k : ℕ) (v : UInt8) → (ByteArray-set! b k v).data'.to_list ≡ lset b.data'.to_list k v
+set-list b k v = go (Nat-ble (suc k) (List-length l)) (Nat-dec_lt k (List-length l)).reflects_decide.out refl
+  where
+    l : List UInt8
+    l = b.data'.to_list
+    go : (d : Bool) (r : El (Bool-Reflectsᵖ d (Nat-Leᵖ (suc k) (List-length l)))) → Nat-ble (suc k) (List-length l) ≡ d
+        → ((elim d as (λ t. El (Bool-Reflectsᵖ t (Nat-Leᵖ (suc k) (List-length l))) → Array UInt8)
+            [ false ↦ λ _. b.data'
+            | true ↦ λ a1. Array-set ⦃cα = UInt8-coded⦄ b.data' k v (record { out = a1 }) ]) r).to_list
+          ≡ lset l k v
+    go false r e = sym (set-oob l k v (L-le-of-lt-suc (lt_of_not_ble (suc k) (List-length l) e)))
+    go true r e = refl
+
+-- The byte b[k] of a spec byte array as a natural (0 past the end), and its size.
+abbrev pub byte : ByteArray → ℕ → ℕ
+byte b k = nthv b.data'.to_list k
+
+abbrev pub bsize : ByteArray → ℕ
+bsize b = List-length b.data'.to_list
+
+-- `set!` keeps the size of a byte array.
+pub bset-size : (b : ByteArray) (k : ℕ) (v : UInt8) → bsize (ByteArray-set! b k v) ≡ bsize b
+bset-size b k v = ap List-length (set-list b k v) ∙ length-set b.data'.to_list k v
+
+-- `set!` at k, in range, makes byte k the new value.
+pub bset-same : (b : ByteArray) (k : ℕ) (v : UInt8) → k < bsize b → byte (ByteArray-set! b k v) k ≡ UInt8-to_nat v
+bset-same b k v h = ap (λ l. nthv l k) (set-list b k v) ∙ nth-set-same b.data'.to_list k v h
+
+-- `set!` at k leaves every other byte as it was.
+pub bset-other : (b : ByteArray) (k j : ℕ) (v : UInt8) → j ≢ k → byte (ByteArray-set! b k v) j ≡ byte b j
+bset-other b k j v h = ap (λ l. nthv l j) (set-list b k v) ∙ nth-set-other b.data'.to_list k j v h

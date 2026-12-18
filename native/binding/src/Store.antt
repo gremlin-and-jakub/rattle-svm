@@ -1,0 +1,166 @@
+-- The specification's 8-byte little-endian write (stxdw's store): size, footprint and contents.
+
+from Prim.Native.Nat use suc, zero, ℕ, bit_and, shift_right, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from Prim.Native.Nat use shift_right-div
+from ml.Base.Nat use Nat-add, Nat-pow, Nat-shift_right
+from ml.Base.NatLaws use Nat-pow_native, Nat-shift_right_native
+from ml.Init.Data.UInt.BasicAux use UInt8-to_nat, UInt64-to_nat, UInt64-of_nat, UInt64-to_u_int8
+from ml.Init.Data.UInt.Basic use UInt64-land, UInt64-shift_right
+from ml.Init.Data.Nat.Bitwise.Basic use Nat-land
+from ml.Init.Prelude use UInt64, UInt8, Nat-mod
+from Binding.Alu use Nat-mod_native
+from Binding.Bits use Nat-land_native
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Logic use ◌≢◌, ◌⊎◌, inl, inr
+from ml.Base.NatLaws use Nat-add_native
+from ml.Init.Prelude use ByteArray
+from ml.Init.Data.ByteArray.Basic use ByteArray-set!, ByteArray-get!
+from ml.LeanSvmJit.SbpfSem use write_bytes_le
+from ml.LeanSvmJit.Sbpf use MemWidth-b8-con
+from Binding.Bytes use byte, bsize, bset-size, bset-same, bset-other, get-nth
+from Binding.Load use u64-le, u64-lt
+from Binding.Word use UInt64-ext
+from ml.LeanSvmJit.Sbpf use read_u64_le
+use native.Nat as L
+use native.Bits as B
+
+-- Lean's `>>>` on naturals is division by 2^s.
+shr-val : (v s : ℕ) → Nat-shift_right v s ≡ v / 2 ^ s
+shr-val v s = Nat-shift_right_native v s ∙ (λ i. shift_right-div v s i)
+
+-- The byte written for a shifted word: masked with 0xFF and cut to 8 bits, it is the low byte.
+pub byte-of : (y : UInt64) → UInt8-to_nat (UInt64-to_u_int8 (UInt64-land y (UInt64-of_nat 255))) ≡ UInt64-to_nat y % 2 ^ 8
+byte-of y =
+    let n = UInt64-to_nat y in
+    Nat-mod_native (Nat-land n 255) (Nat-pow 2 8)
+    ∙ ap (λ m. Nat-land n 255 % m) (Nat-pow_native 2 8)
+    ∙ ap (λ z. z % 2 ^ 8) (Nat-land_native n 255 ∙ ap (bit_and n) refl ∙ B.bit_and-two-pow-sub-one 8 n)
+    ∙ L.mod-mod n (2 ^ 8)
+
+-- The index of the k-th byte written at off, spelled as the spec spells it.
+abbrev idx : ℕ → ℕ → ℕ
+idx off zero = off
+idx off (suc k) = Nat-add off (suc k)
+
+idx-val : (off k : ℕ) → idx off k ≡ off + k
+idx-val off zero = sym (L.add-zero off)
+idx-val off (suc k) = Nat-add_native off (suc k) ∙ L.add_comm (suc k) off
+
+-- The k-th byte the spec writes for v, spelled as the spec spells it.
+abbrev wbyte : UInt64 → ℕ → UInt8
+wbyte v zero = UInt64-to_u_int8 (UInt64-land v (UInt64-of_nat 255))
+wbyte v (suc k) = UInt64-to_u_int8 (UInt64-land (UInt64-shift_right v (UInt64-of_nat (8 * suc k))) (UInt64-of_nat 255))
+
+-- The array after the first k of the spec's byte writes.
+abbrev st : ByteArray → ℕ → UInt64 → ℕ → ByteArray
+st b off v zero = b
+st b off v (suc k) = ByteArray-set! (st b off v k) (idx off k) (wbyte v k)
+
+-- The spec's 8-byte write is the first 8 of these writes.
+write8-st : (b : ByteArray) (off : ℕ) (v : UInt64) → write_bytes_le b off MemWidth-b8-con v ≡ st b off v 8
+write8-st b off v = refl
+
+st-size : (b : ByteArray) (off : ℕ) (v : UInt64) (k : ℕ) → bsize (st b off v k) ≡ bsize b
+st-size b off v zero = refl
+st-size b off v (suc k) = bset-size (st b off v k) (idx off k) (wbyte v k) ∙ st-size b off v k
+
+-- A byte at j that differs from each of the first k written indices is untouched.
+st-outside : (b : ByteArray) (off : ℕ) (v : UInt64) (j k : ℕ) → ((i : ℕ) → i < k → j ≢ off + i)
+    → byte (st b off v k) j ≡ byte b j
+st-outside b off v j zero h = refl
+st-outside b off v j (suc k) h =
+    bset-other (st b off v k) (idx off k) j (wbyte v k) (λ e. h k omega (e ∙ idx-val off k))
+    ∙ st-outside b off v j k (λ i hi. h i omega)
+
+-- A 64-bit word shifted right by 8(i+1), for i + 1 below 8, is its value divided by 2^(8(i+1)).
+shr-k : (v : UInt64) (i : ℕ) → suc i < 8
+    → UInt64-to_nat (UInt64-shift_right v (UInt64-of_nat (8 * suc i))) ≡ UInt64-to_nat v / 2 ^ (8 * suc i)
+shr-k v zero h = shr-val (UInt64-to_nat v) 8
+shr-k v (suc zero) h = shr-val (UInt64-to_nat v) 16
+shr-k v (suc (suc zero)) h = shr-val (UInt64-to_nat v) 24
+shr-k v (suc (suc (suc zero))) h = shr-val (UInt64-to_nat v) 32
+shr-k v (suc (suc (suc (suc zero)))) h = shr-val (UInt64-to_nat v) 40
+shr-k v (suc (suc (suc (suc (suc zero))))) h = shr-val (UInt64-to_nat v) 48
+shr-k v (suc (suc (suc (suc (suc (suc zero)))))) h = shr-val (UInt64-to_nat v) 56
+shr-k v (suc (suc (suc (suc (suc (suc (suc i))))))) h = absurd omega
+
+-- The byte value the spec writes at position i, for i below 8.
+wbyte-val : (v : UInt64) (i : ℕ) → i < 8 → UInt8-to_nat (wbyte v i) ≡ (UInt64-to_nat v / 2 ^ (8 * i)) % 2 ^ 8
+wbyte-val v zero h = byte-of v ∙ ap (λ z. z % 2 ^ 8) (sym (L.div-one (UInt64-to_nat v)))
+wbyte-val v (suc i) h = byte-of (UInt64-shift_right v (UInt64-of_nat (8 * suc i))) ∙ ap (λ z. z % 2 ^ 8) (shr-k v i h)
+
+-- After the first k writes, with all 8 in range, byte i < k holds the i-th byte of v.
+st-inside : (b : ByteArray) (off : ℕ) (v : UInt64) (i k : ℕ) → i < k → k ≤ 8 → off + 8 ≤ bsize b
+    → byte (st b off v k) (idx off i) ≡ (UInt64-to_nat v / 2 ^ (8 * i)) % 2 ^ 8
+st-inside b off v i zero hi hk hb = absurd omega
+st-inside b off v i (suc k) hi hk hb = go (L.eq-or-lt_of_le {n = i} {m = k} omega) (λ lt. st-inside b off v i k lt omega hb)
+  where
+    go : (i ≡ k) ⊎ (i < k) → (i < k → byte (st b off v k) (idx off i) ≡ (UInt64-to_nat v / 2 ^ (8 * i)) % 2 ^ 8)
+        → byte (st b off v (suc k)) (idx off i) ≡ (UInt64-to_nat v / 2 ^ (8 * i)) % 2 ^ 8
+    go (inl e) rec =
+        ap (λ z. byte (st b off v (suc k)) (idx off z)) e
+        ∙ bset-same (st b off v k) (idx off k) (wbyte v k)
+            (omega only (idx-val off k, st-size b off v k, hb, hk))
+        ∙ wbyte-val v k omega
+        ∙ ap (λ z. (UInt64-to_nat v / 2 ^ (8 * z)) % 2 ^ 8) (sym e)
+    go (inr lt) rec =
+        bset-other (st b off v k) (idx off k) (idx off i) (wbyte v k) (λ e. omega only (e, idx-val off i, idx-val off k, lt))
+        ∙ rec lt
+
+lin8 : (q0 q1 q2 q3 q4 q5 q6 q7 q8 r0 r1 r2 r3 r4 r5 r6 r7 : ℕ)
+    → r0 + q1 * 2 ^ 8 ≡ q0 → r1 + q2 * 2 ^ 8 ≡ q1 → r2 + q3 * 2 ^ 8 ≡ q2 → r3 + q4 * 2 ^ 8 ≡ q3
+    → r4 + q5 * 2 ^ 8 ≡ q4 → r5 + q6 * 2 ^ 8 ≡ q5 → r6 + q7 * 2 ^ 8 ≡ q6 → r7 + q8 * 2 ^ 8 ≡ q7 → q8 ≡ 0
+    → r0 + r1 * 2 ^ 8 + r2 * 2 ^ 16 + r3 * 2 ^ 24 + (r4 + r5 * 2 ^ 8 + r6 * 2 ^ 16 + r7 * 2 ^ 24) * 2 ^ 32 ≡ q0
+lin8 q0 q1 q2 q3 q4 q5 q6 q7 q8 r0 r1 r2 r3 r4 r5 r6 r7 e0 e1 e2 e3 e4 e5 e6 e7 z = omega
+
+-- One byte off the bottom: (n / 2^a) mod 2^8 + (n / 2^(a+8)) * 2^8 = n / 2^a.
+peel : (n a : ℕ) → (n / 2 ^ a) % 2 ^ 8 + (n / 2 ^ (a + 8)) * 2 ^ 8 ≡ n / 2 ^ a
+peel n a = ap (λ z. (n / 2 ^ a) % 2 ^ 8 + z * 2 ^ 8) (ap (λ m. n / m) (L.pow-add 2 a 8) ∙ sym (L.div-div-eq-div-mul n (2 ^ a) (2 ^ 8)))
+    ∙ L.mod-add-div' (n / 2 ^ a) (2 ^ 8)
+
+-- Reassembling the 8 bytes of a value below 2^64 gives the value back.
+bytes-sum : (n : ℕ) → n < 2 ^ 64
+    → (n / 2 ^ (8 * 0)) % 2 ^ 8 + (n / 2 ^ (8 * 1)) % 2 ^ 8 * 2 ^ 8 + (n / 2 ^ (8 * 2)) % 2 ^ 8 * 2 ^ 16
+      + (n / 2 ^ (8 * 3)) % 2 ^ 8 * 2 ^ 24
+      + ((n / 2 ^ (8 * 4)) % 2 ^ 8 + (n / 2 ^ (8 * 5)) % 2 ^ 8 * 2 ^ 8 + (n / 2 ^ (8 * 6)) % 2 ^ 8 * 2 ^ 16
+         + (n / 2 ^ (8 * 7)) % 2 ^ 8 * 2 ^ 24) * 2 ^ 32 ≡ n / 2 ^ (8 * 0)
+bytes-sum n h = lin8 _ _ _ _ _ _ _ _ (n / 2 ^ 64) _ _ _ _ _ _ _ _
+    (peel n 0) (peel n 8) (peel n 16) (peel n 24) (peel n 32) (peel n 40) (peel n 48) (peel n 56) (L.div-eq_of_lt h)
+
+sum8-congr : (a0 a1 a2 a3 a4 a5 a6 a7 c0 c1 c2 c3 c4 c5 c6 c7 : ℕ)
+    → a0 ≡ c0 → a1 ≡ c1 → a2 ≡ c2 → a3 ≡ c3 → a4 ≡ c4 → a5 ≡ c5 → a6 ≡ c6 → a7 ≡ c7
+    → a0 + a1 * 2 ^ 8 + a2 * 2 ^ 16 + a3 * 2 ^ 24 + (a4 + a5 * 2 ^ 8 + a6 * 2 ^ 16 + a7 * 2 ^ 24) * 2 ^ 32
+      ≡ c0 + c1 * 2 ^ 8 + c2 * 2 ^ 16 + c3 * 2 ^ 24 + (c4 + c5 * 2 ^ 8 + c6 * 2 ^ 16 + c7 * 2 ^ 24) * 2 ^ 32
+sum8-congr a0 a1 a2 a3 a4 a5 a6 a7 c0 c1 c2 c3 c4 c5 c6 c7 e0 e1 e2 e3 e4 e5 e6 e7 = omega
+
+-- Plain statements of the spec's 8-byte store `writeBytesLE b off .b8 v` (what stxdw does to a region):
+
+-- (1) It keeps the size of the byte array.
+pub write8-size : (b : ByteArray) (off : ℕ) (v : UInt64) → bsize (write_bytes_le b off MemWidth-b8-con v) ≡ bsize b
+write8-size b off v = st-size b off v 8
+
+-- (2) It leaves every byte outside [off, off + 8) exactly as it was, in range or not.
+pub write8-outside : (b : ByteArray) (off : ℕ) (v : UInt64) (j : ℕ) → (j < off) ⊎ (off + 8 ≤ j)
+    → byte (write_bytes_le b off MemWidth-b8-con v) j ≡ byte b j
+write8-outside b off v j (inl h) = st-outside b off v j 8 (λ i hi e. omega only (h, e))
+write8-outside b off v j (inr h) = st-outside b off v j 8 (λ i hi e. omega only (h, hi, e))
+
+-- (3) When all 8 bytes are in range, byte off + i (i < 8) is byte i of v, little-endian.
+pub write8-inside : (b : ByteArray) (off : ℕ) (v : UInt64) (i : ℕ) → i < 8 → off + 8 ≤ bsize b
+    → byte (write_bytes_le b off MemWidth-b8-con v) (off + i) ≡ (UInt64-to_nat v / 2 ^ (8 * i)) % 2 ^ 8
+write8-inside b off v i hi hb =
+    ap (byte (st b off v 8)) (sym (idx-val off i)) ∙ st-inside b off v i 8 hi omega hb
+
+-- (4) Reading 8 bytes little-endian (`readU64LE`, ldxdw) where 8 were just stored gives the stored word back.
+-- Consumes the load lemma (Load.u64-le), the byte-array bridge (Bytes.get-nth) and the store lemmas above.
+pub store-load : (b : ByteArray) (off : ℕ) (v : UInt64) → off + 8 ≤ bsize b
+    → read_u64_le (write_bytes_le b off MemWidth-b8-con v) off ≡ v
+store-load b off v hb = UInt64-ext _ _
+    (u64-le (st b off v 8) off
+     ∙ sum8-congr _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+         (at 0 omega) (at 1 omega) (at 2 omega) (at 3 omega) (at 4 omega) (at 5 omega) (at 6 omega) (at 7 omega)
+     ∙ bytes-sum (UInt64-to_nat v) (u64-lt v)
+     ∙ L.div-one (UInt64-to_nat v))
+  where
+    at : (i : ℕ) → i < 8 → UInt8-to_nat (ByteArray-get! (st b off v 8) (idx off i)) ≡ (UInt64-to_nat v / 2 ^ (8 * i)) % 2 ^ 8
+    at i hi = get-nth (st b off v 8) (idx off i) ∙ st-inside b off v i 8 hi omega hb

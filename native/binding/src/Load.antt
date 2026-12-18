@@ -120,3 +120,7 @@ u64-le b i =
     ∙ ap (λ z. (byte b (Nat-add i 4) + byte b (Nat-add i 5) * 2 ^ 8 + byte b (Nat-add i 6) * 2 ^ 16
          + byte b (Nat-add i 7) * 2 ^ 24) * 2 ^ 32 + z) (u32-le b i)
     ∙ L.add_comm _ _
+
+-- Every translated `UInt64` stands for a natural below 2^64.
+pub u64-lt : (x : UInt64) → UInt64-to_nat x < 2 ^ 64
+u64-lt x = rw (sym (Nat-pow_native 2 64)) (le_native (suc (UInt64-to_nat x)) (Nat-pow 2 64) x.to_bit_vec.to_fin.is_lt.out)

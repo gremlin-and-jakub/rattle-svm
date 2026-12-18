@@ -12,7 +12,7 @@ check from clean, with `vendor/rattle` at its pin and AnTT's release build:
 
 These are AnTT binding results. [P0-03](../../board/README.md) requires a real Rattle function with a contract referring to these definitions. Verify the bootstrap status on the build rig. Keep allowed and reached axioms separate.
 
-## What is proved (Rattle 3237c14; `antt check --no-cache src`: 53 of 53, about 1.2 s)
+## What is proved (Rattle 3237c14; `antt check --no-cache src`: 90 of 90, about 1.2 s)
 
 | Lemma | Plain language | Axioms it rests on |
 |---|---|---|
@@ -28,6 +28,11 @@ These are AnTT binding results. [P0-03](../../board/README.md) requires a real R
 | `val-of_nat`, `val-of_nat-lt`, `of_nat-val` (Word) | Lean's `UInt64.ofNat n` stands for `n % 2^64`; it keeps any value below 2^64; every `UInt64` is `ofNat` of its value | lem |
 | `Nat-lor_native`, `Nat-land_native` (Bits) | Lean's `|||` and `&&&` on naturals, translated, are native `bit_or` and `bit_and`, for all n, m | lem |
 | `u64-le` (Load) | the spec's `readU64LE b i` (ldxdw's read) is the sum of b[i+j]·2^(8j), j = 0..7, for any byte array and index | lem |
+| `write8-size` (Store) | the spec's 8-byte store `writeBytesLE b off .b8 v` (stxdw) keeps the array size | lem |
+| `write8-outside` (Store) | that store leaves every byte outside [off, off+8) unchanged, in range or not | lem |
+| `write8-inside` (Store) | with off + 8 ≤ size, byte off+i (i < 8) is (v / 2^(8i)) mod 2^8 | lem |
+| `store-load` (Store) | with off + 8 ≤ size, `readU64LE` at off after that store returns v (uses Load, Bytes and Store) | lem |
+| `get-nth`, `bset-*` (Bytes) | the spec's `ByteArray.get!`/`set!` as list reads/writes: in range, out of range (get! gives 0, set! is a no-op) | lem |
 | `u32-le` (Load) | the same for `readU32LE` and 4 bytes | lem |
 | `u8-lt`, `u32-lt` (Load) | translated `UInt8`/`UInt32` stand for naturals below 2^8 / 2^32 | lem |
 | `add64-word` (Word) | if r = (a + b) % 2^64, the spec's add64 on `ofNat a`, `ofNat b` returns `some (ofNat r)`, every version and form, no bound on a or b | lem, eps |
