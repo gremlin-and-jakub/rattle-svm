@@ -54,6 +54,11 @@ CONTROLS = [
     ('in-range missing slot charges cu', 'src/OneStep.antt',
      '    → step_insn (v3p prog) sys st ≡ StepOutcome-halt-con ExitCode-invalid_call_target-con st',
      '    → step_insn (v3p prog) sys st ≡ StepOutcome-halt-con ExitCode-invalid_call_target-con (chg st)', 'invalid-slot'),
+    ('run: fuel 0 reports ok', 'src/Run.antt',
+     'mrun zero P M = mhalt ExitCode-out_of_compute-con M', 'mrun zero P M = mhalt ExitCode-ok-con M', 'run-ok'),
+    ('run: any positive fuel is stable', 'src/Run.antt',
+     '    → (n m : ℕ) (st : VmState) (M : MState) → SRel st M → meas M < n → meas M < m',
+     '    → (n m : ℕ) (st : VmState) (M : MState) → SRel st M → 0 < n → 0 < m', 'fuel-stable'),
 ]
 
 

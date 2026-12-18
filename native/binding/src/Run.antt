@@ -1,0 +1,193 @@
+-- P0-06: the one-step theorem lifted to runs. The model's run mrun mirrors the spec's runFuel: fuel 0
+-- halts outOfCompute on the current state; otherwise one step, then the rest on a continuing state.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.List use List
+from ml.LeanSvmJit.Sbpf use VerifiedProgram, Version-v3-con
+from ml.LeanSvmJit.SbpfSem use run_fuel, step_insn, SyscallHandler, VmState, StepOutcome, StepOutcome-cont-con, StepOutcome-halt-con, ExitCode-out_of_compute-con
+from Binding.Model use MState, MInsn, MOut, mcont, mhalt, mstep
+from Binding.StepRel use SRel, OutRel
+from Binding.OneStep use Encodes, step-ok, ltdec0, zero-of, eqb-z
+from std.Logic use ◌⊎◌, inl, inr
+from ml.Base.Data use Bool, false, true
+from ml.Base.NatLaws use ble_of_le
+from ml.LeanSvmJit.SbpfSem use ExitCode-execution_overrun-con, ExitCode-ok-con
+from Binding.Model use exec, charge, slot, plen, ifb, orb, eqb, leb, fits, addi, addr, subi, subr, movi, movr, ja, jeqi, jeqr, jnei, jner, ldxdw, stxdw, exit
+from Binding.State use at, ltdec
+from Binding.Ints use sx16
+from Binding.Mem use leb-ble
+from Binding.Region use ble-false
+from Binding.State use toint-lo, toint-hi
+from Binding.OneStep use dbl-lo, dbl-hi
+from ml.Init.Data.Int.Basic use Int-to_nat
+from ml.Init.Data.SInt.Basic use Int64-to_int
+
+abbrev pub mrun : ℕ → List MInsn → MState → MOut
+mrun zero P M = mhalt ExitCode-out_of_compute-con M
+mrun (suc n) P M = elim (mstep P M) as (λ _. MOut) [ mcont M' ↦ mrun n P M' | mhalt c M' ↦ mhalt c M' ]
+
+-- Continue-or-stop on related outcomes, given the rest of the run is related on related states.
+lift : (prog : VerifiedProgram) (sys : SyscallHandler) (P : List MInsn) (n : ℕ)
+    → ((s : VmState) (M : MState) → SRel s M → OutRel (run_fuel prog sys n s) (mrun n P M))
+    → (o : StepOutcome) (m : MOut) → OutRel o m
+    → OutRel (elim o as (λ _. StepOutcome) [ StepOutcome-cont-con s ↦ run_fuel prog sys n s | StepOutcome-halt-con c s ↦ StepOutcome-halt-con c s ])
+             (elim m as (λ _. MOut) [ mcont M' ↦ mrun n P M' | mhalt c M' ↦ mhalt c M' ])
+lift prog sys P n ih (StepOutcome-cont-con s) (mcont M) r = ih s M r
+lift prog sys P n ih (StepOutcome-cont-con s) (mhalt c M) r = elim r [ ]
+lift prog sys P n ih (StepOutcome-halt-con c s) (mcont M) r = elim r [ ]
+lift prog sys P n ih (StepOutcome-halt-con c s) (mhalt c' M) r = r
+
+-- Iteration: for every fuel n, a v3 program encoding P and related states, runFuel and mrun give
+-- related outcomes (same exit code, related final states).
+pub run-ok : (prog : VerifiedProgram) (sys : SyscallHandler) (P : List MInsn)
+    → prog.version ≡ Version-v3-con → Encodes prog P
+    → (n : ℕ) (st : VmState) (M : MState) → SRel st M → OutRel (run_fuel prog sys n st) (mrun n P M)
+run-ok prog sys P ev E zero st M R = (refl, R)
+run-ok prog sys P ev E (suc n) st M R =
+    lift prog sys P n (run-ok prog sys P ev E n) (step_insn prog sys st) (mstep P M) (step-ok prog sys st M P ev E R)
+
+-- cu facts of the model. CuP c o: if o continues, its cu is c.
+abbrev pub CuP : ℕ → MOut → Type 0
+CuP c (mcont M') = M'.cu ≡ c
+CuP c (mhalt e M') = Unit {0}
+
+ifb-cu : (c : ℕ) (b : Bool) (x y : MOut) → CuP c x → CuP c y → CuP c (ifb b x y)
+ifb-cu c true x y hx hy = hx
+ifb-cu c false x y hx hy = hy
+
+-- Every instruction keeps cu (it was charged before).
+pub exec-cu : (ins : MInsn) (M : MState) → CuP M.cu (exec ins M)
+exec-cu (addi d i) M = refl
+exec-cu (addr d s) M = refl
+exec-cu (subi d i) M = refl
+exec-cu (subr d s) M = refl
+exec-cu (movi d i) M = refl
+exec-cu (movr d s) M = refl
+exec-cu (ja o) M = refl
+exec-cu (jeqi d o i) M = refl
+exec-cu (jeqr d s o) M = refl
+exec-cu (jnei d o i) M = refl
+exec-cu (jner d s o) M = refl
+exec-cu (ldxdw d s o) M =
+    let a = (at M.regs s + sx16 o) % 2 ^ 64 in
+    ifb-cu M.cu (fits M.st a) _ _ refl (ifb-cu M.cu (fits M.inp a) _ _ refl (ifb-cu M.cu (fits M.hp a) _ _ refl
+      (ifb-cu M.cu (fits M.ro a) _ _ refl tt)))
+exec-cu (stxdw d s o) M =
+    let a = (at M.regs d + sx16 o) % 2 ^ 64 in
+    ifb-cu M.cu (fits M.st a) _ _ (ifb-cu M.cu M.st.1.1 _ _ refl tt)
+      (ifb-cu M.cu (fits M.inp a) _ _ (ifb-cu M.cu M.inp.1.1 _ _ refl tt)
+        (ifb-cu M.cu (fits M.hp a) _ _ (ifb-cu M.cu M.hp.1.1 _ _ refl tt) tt))
+exec-cu exit M = tt
+
+-- What a continuing model step implies.
+abbrev pub ContP : MState → MOut → Type 0
+ContP M (mcont M') = (0 < M.cu) × ((M.cu < 2 ^ 63) × (M'.cu ≡ M.cu - 1))
+ContP M (mhalt e M') = Unit {0}
+
+to-cont : (M : MState) → 0 < M.cu → M.cu < 2 ^ 63 → (o : MOut) → CuP (M.cu - 1) o → ContP M o
+to-cont M h1 h2 (mcont M') e = (h1, (h2, e))
+to-cont M h1 h2 (mhalt c M') e = tt
+
+pub mstep-cont : (P : List MInsn) (M : MState) → ContP M (mstep P M)
+mstep-cont P M = go1 (ltdec0 M.cu)
+  where
+    go1 : (0 < M.cu) ⊎ (M.cu ≤ 0) → ContP M (mstep P M)
+    go1 (inr h) = subst (λ x. ContP M (ifb (orb (eqb x 0) (leb (2 ^ 63) x)) (mhalt ExitCode-out_of_compute-con M)
+            (ifb (leb (plen P) M.pc) (mhalt ExitCode-execution_overrun-con M) (exec (slot P M.pc) (charge M)))))
+        (sym (zero-of M.cu h)) tt
+    go1 (inl hpos) = go2 (ltdec M.cu (2 ^ 63))
+      where
+        go2 : (M.cu < 2 ^ 63) ⊎ (2 ^ 63 ≤ M.cu) → ContP M (mstep P M)
+        go2 (inr h) = subst (λ b. ContP M (ifb (orb b (leb (2 ^ 63) M.cu)) (mhalt ExitCode-out_of_compute-con M)
+                (ifb (leb (plen P) M.pc) (mhalt ExitCode-execution_overrun-con M) (exec (slot P M.pc) (charge M)))))
+            (sym (eqb-z M.cu hpos))
+            (subst (λ b. ContP M (ifb (orb false b) (mhalt ExitCode-out_of_compute-con M)
+                (ifb (leb (plen P) M.pc) (mhalt ExitCode-execution_overrun-con M) (exec (slot P M.pc) (charge M)))))
+              (sym (leb-ble (2 ^ 63) M.cu ∙ ble_of_le {a = 2 ^ 63} {b = M.cu} h)) tt)
+        go2 (inl hlt) = subst (λ b. ContP M (ifb (orb b (leb (2 ^ 63) M.cu)) (mhalt ExitCode-out_of_compute-con M)
+                (ifb (leb (plen P) M.pc) (mhalt ExitCode-execution_overrun-con M) (exec (slot P M.pc) (charge M)))))
+            (sym (eqb-z M.cu hpos))
+            (subst (λ b. ContP M (ifb (orb false b) (mhalt ExitCode-out_of_compute-con M)
+                (ifb (leb (plen P) M.pc) (mhalt ExitCode-execution_overrun-con M) (exec (slot P M.pc) (charge M)))))
+              (sym (leb-ble (2 ^ 63) M.cu ∙ ble-false (2 ^ 63) M.cu hlt))
+              (go3 (leb (plen P) M.pc)))
+          where
+            go3 : (b : Bool) → ContP M (ifb b (mhalt ExitCode-execution_overrun-con M) (exec (slot P M.pc) (charge M)))
+            go3 true = tt
+            go3 false = to-cont M hpos hlt (exec (slot P M.pc) (charge M)) (exec-cu (slot P M.pc) (charge M))
+
+-- The remaining budget: cu when it is a non-negative signed value, else 0 (= Int.toNat of signed cu).
+abbrev pub meas : MState → ℕ
+meas M = ifb (leb (2 ^ 63) M.cu) 0 M.cu
+
+meas-lo : (M : MState) → M.cu < 2 ^ 63 → meas M ≡ M.cu
+meas-lo M h = ap (λ b. ifb b 0 M.cu) (leb-ble (2 ^ 63) M.cu ∙ ble-false (2 ^ 63) M.cu h)
+
+-- A continuing step lowers the budget by exactly one.
+pub meas-step : (P : List MInsn) (M M' : MState) → mstep P M ≡ mcont M' → meas M ≡ suc (meas M')
+meas-step P M M' e =
+    let c = subst (ContP M) e (mstep-cont P M) in
+    meas-lo M c.1.0 ∙ sucp M.cu c.0 ∙ ap suc (sym (c.1.1 ∙ refl) ∙ sym (meas-lo M' (subst (λ z. z < 2 ^ 63) (sym c.1.1) (lt1 M.cu c.1.0))))
+  where
+    sucp : (x : ℕ) → 0 < x → x ≡ suc (x - 1)
+    sucp x h = omega
+    lt1 : (x : ℕ) → x < 2 ^ 63 → x - 1 < 2 ^ 63
+    lt1 x h = omega
+
+dec1 : (a n : ℕ) → suc a < suc n → a < n
+dec1 a n h = omega
+
+abbrev K : (prog : VerifiedProgram) (sys : SyscallHandler) → ℕ → StepOutcome → StepOutcome
+K prog sys n o = elim o as (λ _. StepOutcome) [ StepOutcome-cont-con s ↦ run_fuel prog sys n s | StepOutcome-halt-con c s ↦ StepOutcome-halt-con c s ]
+
+-- Fuel stability: for related states, every fuel above the remaining budget gives the same outcome.
+pub fuel-stable : (prog : VerifiedProgram) (sys : SyscallHandler) (P : List MInsn)
+    → prog.version ≡ Version-v3-con → Encodes prog P
+    → (n m : ℕ) (st : VmState) (M : MState) → SRel st M → meas M < n → meas M < m
+    → run_fuel prog sys n st ≡ run_fuel prog sys m st
+fuel-stable prog sys P ev E zero m st M R h1 h2 = absurd omega
+fuel-stable prog sys P ev E (suc n) zero st M R h1 h2 = absurd omega
+fuel-stable prog sys P ev E (suc n) (suc m) st M R h1 h2 =
+    go (fuel-stable prog sys P ev E n m) (step_insn prog sys st) refl (mstep P M) refl
+  where
+    go : ((s : VmState) (M' : MState) → SRel s M' → meas M' < n → meas M' < m → run_fuel prog sys n s ≡ run_fuel prog sys m s)
+        → (x : StepOutcome) → step_insn prog sys st ≡ x → (y : MOut) → mstep P M ≡ y
+        → run_fuel prog sys (suc n) st ≡ run_fuel prog sys (suc m) st
+    go ih (StepOutcome-halt-con c s) ex y ey = ap (K prog sys n) ex ∙ sym (ap (K prog sys m) ex)
+    go ih (StepOutcome-cont-con s) ex (mhalt c M') ey =
+        elim (subst (λ q. OutRel (StepOutcome-cont-con s) q) ey (subst (λ o. OutRel o (mstep P M)) ex (step-ok prog sys st M P ev E R))) [ ]
+    go ih (StepOutcome-cont-con s) ex (mcont M') ey =
+        let r = subst (λ q. OutRel (StepOutcome-cont-con s) q) ey (subst (λ o. OutRel o (mstep P M)) ex (step-ok prog sys st M P ev E R)) in
+        let em = meas-step P M M' ey in
+        ap (K prog sys n) ex
+        ∙ ih s M' r (dec1 (meas M') n (subst (λ z. z < suc n) em h1)) (dec1 (meas M') m (subst (λ z. z < suc m) em h2))
+        ∙ sym (ap (K prog sys m) ex)
+
+-- The budget is the spec's Int.toNat (Int64.toInt cu) for related states.
+pub meas-tonat : (st : VmState) (M : MState) → SRel st M → Int-to_nat (Int64-to_int st.cu) ≡ meas M
+meas-tonat st M R = go (ltdec M.cu (2 ^ 63))
+  where
+    go : (M.cu < 2 ^ 63) ⊎ (2 ^ 63 ≤ M.cu) → Int-to_nat (Int64-to_int st.cu) ≡ meas M
+    go (inl h) = ap Int-to_nat (toint-lo st.cu.to_u_int64 (subst (λ z. 2 * z < 2 ^ 64) (sym R.1.1.0) (dbl-lo M.cu h)))
+        ∙ R.1.1.0 ∙ sym (meas-lo M h)
+    go (inr h) = ap Int-to_nat (toint-hi st.cu.to_u_int64 (subst (λ z. 2 ^ 64 ≤ 2 * z) (sym R.1.1.0) (dbl-hi M.cu h)))
+        ∙ sym (ap (λ b. ifb b 0 M.cu) (leb-ble (2 ^ 63) M.cu ∙ ble_of_le {a = 2 ^ 63} {b = M.cu} h))
+
+-- The spike's run statement. For a v3 program encoding P and related initial states, with fuel
+-- toNat cu + 1: (a) runFuel and the model's run give related outcomes (same exit code, related final
+-- states); (b) every fuel n ≥ toNat cu + 1 gives the spec the same outcome, so the fuel bound is not
+-- what stops the run.
+pub spike-run : (prog : VerifiedProgram) (sys : SyscallHandler) (P : List MInsn)
+    → prog.version ≡ Version-v3-con → Encodes prog P → (st : VmState) (M : MState) → SRel st M
+    → OutRel (run_fuel prog sys (suc (Int-to_nat (Int64-to_int st.cu))) st) (mrun (suc (meas M)) P M)
+      × ((n : ℕ) → suc (Int-to_nat (Int64-to_int st.cu)) ≤ n
+         → run_fuel prog sys n st ≡ run_fuel prog sys (suc (Int-to_nat (Int64-to_int st.cu))) st)
+spike-run prog sys P ev E st M R =
+    ( subst (λ k. OutRel (run_fuel prog sys (suc k) st) (mrun (suc (meas M)) P M)) (sym (meas-tonat st M R))
+        (run-ok prog sys P ev E (suc (meas M)) st M R)
+    , λ n h. fuel-stable prog sys P ev E n (suc (Int-to_nat (Int64-to_int st.cu))) st M R
+        (subst (λ k. k < n) (meas-tonat st M R) h) (subst (λ k. k < suc (Int-to_nat (Int64-to_int st.cu))) (meas-tonat st M R) (lt-suc _)) )
+  where
+    lt-suc : (k : ℕ) → k < suc k
+    lt-suc k = omega

@@ -54,17 +54,17 @@ exec-ok prog sys st M exit w R c p hc = exit-ok prog sys st M R c p hc
 fin : (o o' : StepOutcome) (m m' : MOut) → o ≡ o' → m ≡ m' → OutRel o' m' → OutRel o m
 fin o o' m m' eo em r = subst (λ q. OutRel q m) (sym eo) (subst (λ z. OutRel o' z) (sym em) r)
 
-eqb-z : (x : ℕ) → 0 < x → eqb x 0 ≡ false
+pub eqb-z : (x : ℕ) → 0 < x → eqb x 0 ≡ false
 eqb-z zero h = absurd omega
 eqb-z (suc x) h = refl
 
-dbl-hi : (x : ℕ) → 2 ^ 63 ≤ x → 2 ^ 64 ≤ 2 * x
+pub dbl-hi : (x : ℕ) → 2 ^ 63 ≤ x → 2 ^ 64 ≤ 2 * x
 dbl-hi x h = omega
 
-dbl-lo : (x : ℕ) → x < 2 ^ 63 → 2 * x < 2 ^ 64
+pub dbl-lo : (x : ℕ) → x < 2 ^ 63 → 2 * x < 2 ^ 64
 dbl-lo x h = omega
 
-zero-of : (x : ℕ) → x ≤ 0 → x ≡ 0
+pub zero-of : (x : ℕ) → x ≤ 0 → x ≡ 0
 zero-of x h = omega
 
 pos63 : (x : ℕ) → 2 ^ 63 ≤ x → 0 < x
@@ -76,7 +76,7 @@ abbrev pub Encodes : VerifiedProgram → List MInsn → Type 0
 Encodes prog P = (prog.num_slots ≡ plen P)
     × ((k : ℕ) → k < plen P → (lookup prog k ≡ Option-some-con (enc (slot P k))) × WF (slot P k))
 
-ltdec0 : (x : ℕ) → (0 < x) ⊎ (x ≤ 0)
+pub ltdec0 : (x : ℕ) → (0 < x) ⊎ (x ≤ 0)
 ltdec0 zero = inr omega
 ltdec0 (suc x) = inl omega
 
