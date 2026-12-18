@@ -138,7 +138,7 @@ For source, keep the current directory boundaries. Start small. `native/binding`
 
 ## 4. Run the contract board
 
-One person sets priorities and evaluates the evidence on request. One worker can iterate on implementation details continuously within an active contract and its approved resource budget. The owner retains authority over phase transitions, scope, trust and releases. A review is possible only for pushed work or explicitly supplied evidence. There is no live access to an Ubuntu terminal from the board.
+The owner sets priorities. The planner evaluates pushed evidence hourly and on request using the [agent handoff](../board/HANDOFF.md). One worker can iterate on implementation details continuously within an active contract and its approved resource budget. The owner retains authority over phase transitions, scope, trust and releases. A review is possible only for pushed work or explicitly supplied evidence. There is no live access to an Ubuntu terminal from the board.
 
 ### 4.1 Worker loop
 
@@ -159,7 +159,9 @@ python3 -B -m unittest discover -s tools/phase0 -p 'test_*.py' -v
 
 ### 4.2 Review loop
 
-On request, read the main branch, the worker's branch if different, the last reviewed SHA, the latest submissions, tests, score and cost deltas. Check whether a change to the task, theorem, fixture selection or evaluator could explain apparent progress. Verify the submitted SHA is present and corresponds to the relevant code. Read every contract change, including dependencies and builds. Examine why the proposed evidence answers the question. Record what still requires a clean Linux run.
+Compare the upstreams in the [Percolator plan](PERCOLATOR.md) with the last observed revisions. Flag changes that affect the current theorem or an integration boundary. Never move a pin to follow upstream automatically. The handoff thread carries advisory findings.
+
+At each review, read the main branch, the worker's branch if different, the last reviewed SHA, the latest submissions, tests, score and cost deltas. Check whether a change to the task, theorem, fixture selection or evaluator could explain apparent progress. Verify the submitted SHA is present and corresponds to the relevant code. Read every contract change, including dependencies and builds. Examine why the proposed evidence answers the question. Record what still requires a clean Linux run.
 
 A review file in `board/reviews/` names the card and exact submission fingerprint. `accepted` recognizes the planning milestone. `changes` should identify the smallest missing piece and a test that would resolve it. `hold` pauses the board for a material issue. A worker cannot supply an acceptance state in its submission. A shared account could nevertheless edit a review file. Check authorship and the diff outside the working tree. For stronger separation later, use independent reviewers and owner-approved repository rules.
 

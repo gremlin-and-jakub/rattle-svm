@@ -4,7 +4,7 @@ rattle-svm is meant to be built by a loop that speeds itself up. This document s
 
 ## Run the current loop
 
-The [Phase 0 board](../board/README.md) divides the active feasibility ticket into evidence checkpoints. The worker can continue in scope after submitting a parent. Review a specific submission on demand. Only the independent referee and the existing owner process can establish a score or change phase.
+The [Phase 0 board](../board/README.md) divides the active feasibility ticket into evidence checkpoints. The worker can continue in scope after submitting a parent. Use the [agent handoff](../board/HANDOFF.md) for scheduled and requested reviews of pushed work. Only the independent referee and the existing owner process can establish a score or change phase.
 
 [The engineering guide](ENGINE.md) describes a controlled trial for proof reuse. Keep the historic cost report. Compare like tasks with a fixed success definition, include failed effort and tool costs, and show completion rates alongside time. A cheaper batch of examples is insufficient evidence of faster implementation proofs.
 

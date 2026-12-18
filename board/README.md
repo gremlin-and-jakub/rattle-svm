@@ -2,6 +2,8 @@
 
 **Goal** — obtain a credible executable result for the agreed v3 subset and a decision on cost. [Standing rules](../AGENTS.md) and [owner decisions](../notes/owner-decisions.md) govern the work. These planning cards subdivide [the existing ticket](../tickets/phase0-feasibility.md). Keep its current owner and branch. A card is a work request, distinct from a mathematical contract in Rattle.
 
+[Agent handoff and setup](HANDOFF.md) · [Shared issue #2](https://github.com/veryvanya/rattle-svm/issues/2) · [Proposed application bridge](../docs/PERCOLATOR.md)
+
 ## Start here on Ubuntu
 
 ```sh
@@ -29,7 +31,7 @@ Run these from a reviewed checkout. Read the current state, check the active bui
 ## Operating agreement
 
 - **Owner** decides assumptions, pins through the existing process, scope, rule changes, phase decisions and releases. The owner can stop the run at any time.
-- **Planner and reviewer** maintain the roadmap and criteria, compare new evidence with the fixed claims, and give the next bounded objective. Reviews are on demand. No background monitor exists.
+- **Planner and reviewer** maintain the roadmap and criteria, compare new evidence with the fixed claims, and give the next bounded objective. Check pushed work and both upstream repositories hourly and on request. Use the handoff only for material updates.
 - **Ubuntu worker** selects implementation, proof decomposition, tactics, tests and local iteration. It submits evidence. It never reviews its own submission, edits criteria to clear a task or promotes a result.
 - **Independent referee** reproduces official results from a clean checkout. Only the approved referee affects the scoreboard. No board operation runs a submitted command or writes a result.
 
@@ -43,9 +45,9 @@ The board is a coordination aid. File ownership is conventional unless enforced 
 4. Put the record at `board/submissions/ID.json`, creating the directory if needed. Validate with `python3 -B tools/board.py --json`. Check the diff and push following the existing rules. Keep historical revisions in Git. Source changes after A require a new review of affected results.
 5. Continue on ready work in Phase 0. If a reviewer asks for changes, repair and submit a new revision. A stop, the final submission or a Phase 0 report takes precedence over this queue. Do not wait to write the report because a card is blocked. Do not continue past a stop by deleting records.
 
-## Review on demand
+## Review pushed evidence
 
-Inspect the shared branch and active worker commits, compare the tested SHA to the current tree, check evidence and statements, and review relevant policy and evaluator changes separately. Do not run a worker's scripts on a trusted host. Keep new reviews out of worker commits. A reviewer can record the following shape at `board/reviews/ID.json` after inspection. Replace the placeholder with the 64-character `submission` value from the current JSON view.
+Separate advisory signals from formal reviews. Inspect the shared branch and active worker commits, compare the tested SHA to the current tree, check evidence and statements, and review relevant policy and evaluator changes separately. Do not run a worker's scripts on a trusted host. Keep new reviews out of worker commits. A reviewer can record the following shape at `board/reviews/ID.json` after inspection. Replace the placeholder with the 64-character `submission` value from the current JSON view.
 
 ```json
 {

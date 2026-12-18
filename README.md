@@ -2,17 +2,20 @@
 
 ![Opus Genesis. A golden trace through an alien eye engraved with sBPF bytes.](docs/assets/rattle-svm-opus-genesis.png)
 
-**Phase 0 is in progress.** The [translated sBPF specification](spec/TRANSLATION.md) and [AnTT bindings](native/binding/README.md) are checked in. The binding notes report checks for add, subtract and move. A Rattle contract, the interpreter proof and a clean executable verdict are separate milestones. See the [current state](notes/STATE.md) and [roadmap](ROADMAP.md).
+**Phase 0 is in progress.** The [translated sBPF specification](spec/TRANSLATION.md) and [AnTT bindings](native/binding/README.md) are checked in. The worker has submitted the [add64 contract](board/submissions/P0-03.json) and [state and memory relation](board/submissions/P0-04.json) for review. The interpreter proof and a clean executable verdict are separate milestones. See the [current state](notes/STATE.md) and [roadmap](ROADMAP.md).
 
 rattle-svm aims to build a Solana Virtual Machine in [Rattle](https://github.com/anthropics/rattle) that is machine-checked down to the bytes of its x86-64 executable. It also aims to build it with a loop that speeds itself up: agents write the code and the proofs, a proof checker decides correctness, measurement decides speed, and every finished piece is meant to make the next one cheaper. `docs/LOOP.md` describes that loop.
 
 ## Start here
 
 - **Building on Ubuntu** — follow [AGENTS.md](AGENTS.md), check [the active ticket](tickets/phase0-feasibility.md) and read the [contract board](board/README.md). Run `python3 -B tools/board.py` to see which checkpoints lack evidence.
+- **Coordinating agents** — follow the [handoff](board/HANDOFF.md) and read [worker signals](https://github.com/veryvanya/rattle-svm/blob/main/notes/signals.md) for checkpoints and [issue #2](https://github.com/veryvanya/rattle-svm/issues/2) for reviewer feedback and material upstream changes.
 - **Reviewing progress** — use the [engineering guide](docs/ENGINE.md) for proof boundaries, comparison cases and the review procedure. A planning approval cannot advance the official score.
 - **Using the machine** — the first proposed interface is offline replay of an explicit, versioned sBPF case. Full transaction simulation, signing and live-network execution are unavailable here.
 
 ## Where it sits
+
+AnTT projects [svm-antt](https://github.com/aeyakovenko/svm-antt) and [percolator-rattle](https://github.com/aeyakovenko/percolator-rattle) connect application promises to serialized account effects. Our [proposed first integration](docs/PERCOLATOR.md) would check how sBPF instructions implement those effects and measure how much proof a second handler can reuse.
 
 Three Lean 4 projects already cover parts of this ground.
 
@@ -45,7 +48,7 @@ The Asymmetric Research model is used here only as an outside oracle: built and 
 |---|---|
 | `docs/DESIGN.md` | What rattle-svm is, the target theorem, the component map, open questions |
 | `docs/LOOP.md` | The self-accelerating loop: what compounds and how it is measured |
-| [Contract board](board/README.md) | Phase 0 checkpoints, evidence and the on-demand review queue |
+| [Contract board](board/README.md) | Phase 0 checkpoints, evidence and the review queue |
 | [Offline diagnostics](tools/phase0/README.md) | Coverage inventory and synthetic checks, separate from official scores |
 | `docs/PLAYBOOK.md` | What agents have learned, written for the next agent |
 | `ROADMAP.md` | Phases, targets and the signal that decides each one |

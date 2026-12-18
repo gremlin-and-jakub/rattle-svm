@@ -59,6 +59,12 @@ Resolve the two original questions.
 - [ ] Establish a serial reference. Add parallel scheduling only with a clean proof of equivalence to serial execution and checks covering dependencies, conflict resolution, order and adjustments on failure. Report serial and parallel wall times and resource use on comparable hardware. Measure whether a busy block completes within its slot time.
 - [ ] Publish a scoped compatibility matrix. A successful replay concerns that state, rules and slot range. Live validator operation, network consensus, voting and custody require separate decisions.
 
+## Proposed integration after the Phase 0 decision
+
+Test whether a real application can reuse the machine proof. The [Percolator plan](docs/PERCOLATOR.md) connects ordered serialized effects in svm-antt and percolator-rattle to checked sBPF stores. Start with CancelWithdraw and measure the second use on RequestWithdraw. Distinguish a synthetic fragment, a reachable compiled block and a complete handler with commit. A deployed claim needs its own artifact and environment checks.
+
+Bring a bounded proposal to the owner gate. Preserve all current phase targets and score definitions. Follow [the handoff](board/HANDOFF.md) for upstream observations and worker review. Monitoring by itself adds no application or compiler dependency.
+
 ## Parallel workstreams
 
 | Workstream | First useful output | Expansion condition |
