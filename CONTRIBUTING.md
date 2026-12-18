@@ -8,6 +8,12 @@ This applies to anyone sending work to this repository, person or agent. Read `R
 - Build against the active Rattle commit, the `rattle` line in `PINS`. A result made with any other commit does not count.
 - Ask before starting anything large. An unrequested rewrite is unlikely to be merged.
 
+## Coordinating with the build agent
+
+The [contract board](board/README.md) divides the current feasibility ticket into checkpoints. It does not grant a ticket claim. Do not interrupt the active worker, take over its job, or submit a review on your own work. Choose a separable task under the ticket process. Scope and ownership come from [AGENTS.md](AGENTS.md) and [owner decisions](notes/owner-decisions.md).
+
+Use the board record for a checkpoint on that ticket. For other work, cite the relevant card or explain why it is independent. Record the exact tested revision, limitations, failed attempts and any reusable contribution. A passing diagnostic or a submitted record earns no official score. Report unavailable observations and empty case selections explicitly. Keep changes to success criteria and reviews separate from implementation patches.
+
 ## What a contribution must contain
 
 - **The change itself**, kept to one ticket.

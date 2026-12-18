@@ -1,5 +1,7 @@
 # Host requirements check (2026-12-18)
 
+> Historical pre-installation check. Later setup is recorded in [the spike log](spike-log.md) and [state](STATE.md). Run the current host check before a new bootstrap.
+
 | Requirement | Found | Status |
 |---|---|---|
 | x86-64 Linux | x86_64 | OK |

@@ -2,6 +2,12 @@
 
 rattle-svm is meant to be built by a loop that speeds itself up. This document says what the loop is, what makes it compound, and how to tell whether it is working.
 
+## Run the current loop
+
+The [Phase 0 board](../board/README.md) divides the active feasibility ticket into evidence checkpoints. The worker can continue in scope after submitting a parent. Review a specific submission on demand. Only the independent referee and the existing owner process can establish a score or change phase.
+
+[The engineering guide](ENGINE.md) describes a controlled trial for proof reuse. Keep the historic cost report. Compare like tasks with a fixed success definition, include failed effort and tool costs, and show completion rates alongside time. A cheaper batch of examples is insufficient evidence of faster implementation proofs.
+
 ## The ingredients
 
 1. **A fixed specification.** It says what the right answer is, and nobody inside the loop may change it.
@@ -9,7 +15,7 @@ rattle-svm is meant to be built by a loop that speeds itself up. This document s
 3. **A proof checker** that decides whether the code meets the specification. It cannot be argued with.
 4. **Measurement** that decides whether one correct version is faster than another.
 
-With these, work can run unattended. An agent cannot make progress by being persuasive, only by producing something the checker accepts and the benchmark prefers.
+Workers can iterate independently between checkpoints. Review the statement, assumptions and evidence for every proposed improvement. The checker establishes only the claim it receives, under its stated trust limits.
 
 ## What Rattle contributes
 

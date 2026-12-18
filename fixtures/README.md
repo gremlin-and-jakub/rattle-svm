@@ -18,9 +18,13 @@ Three outside programs can be run on the same inputs for comparison: Firedancer,
 
 The Asymmetric Research model is AGPL-3.0. Run it. Do not copy from it.
 
+## Phase 0 selection
+
+The [source census](../tools/phase0/README.md) found no direct matches among 126 primary rows of the pinned Firedancer v3 jump file. Confirm the current runner's population and report the intersection even when it is empty. A harness-added exit does not turn a JMP32 case into a covered case. Label generated, official and held-out populations separately. Never substitute one for another or record zero eligible cases as agreement.
+
 ## What will go here
 
-- The list of held-out fixtures and mainnet data used to check that progress is real. Workers do not see results on these.
+- Selection methodology and digests for held-out fixtures and mainnet data. Keep the blind cases and expected results under evaluator control.
 - Records of any generated fixtures: the generator, its seed and the oracle that produced the expected results.
 
 ## Rules

@@ -9,16 +9,13 @@ This project does not write its own definition of sBPF. The specification is the
 
 lean-svm-jit is Apache-2.0, so these definitions and a translation of them may be kept in this repository, with attribution recorded in `NOTICE`.
 
-## Why this folder is empty
+## Active translation
 
-Whether Rattle's Lean-to-AnTT tooling can translate these files is an open question that Phase 0 answers.
+[TRANSLATION.md](TRANSLATION.md) documents the pinned Lean input, translator and checks for the [committed AnTT module](translated/). Regenerate it with [translate.sh](translate.sh) and use `spec/translate.sh --verify` from the repository root for a byte comparison. Never edit generated definitions by hand.
 
-## What will go here
+[The arithmetic bindings](../native/binding/README.md) mount this module as `ml`. The [owner's conditions](../notes/owner-decisions.md) preserve T1 and the three approved inherited assumptions. Deterministic output and well-typed declarations leave fidelity to Lean as an assumption. Check the original Lean execution and Firedancer separately.
 
-- The record of how the specification is translated: the exact commands, tool versions and pinned commits, so the translation can be reproduced from scratch.
-- The translated definitions, once the translation works.
-- Binding notes: how each Lean type the specification uses corresponds to a Rattle type in contracts.
-- If translation proves impossible for some part, a hand-written AnTT specification of that part, with a matching entry in `ledger/TRUST.md`.
+The earlier small Lean translation and hand-written AnTT spike are historical experiments. Neither defines the target. Any new hand-written replacement would require explicit owner agreement and a ledger entry before use.
 
 ## What never goes here
 

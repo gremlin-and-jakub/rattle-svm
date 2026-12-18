@@ -1,6 +1,8 @@
 # Design
 
-This document says what rattle-svm is meant to be. Facts about other projects are as read at the commits in `PINS`. Everything about rattle-svm itself is a plan. Nothing is built.
+This document says what rattle-svm is meant to be. Facts about other projects are as read at the commits in `PINS`. The component map describes targets. See [current progress](../notes/STATE.md) for completed experiments and remaining checks.
+
+For implementation order, the draft state relation, proof boundaries and evidence design see the [engineering guide](ENGINE.md). [The board](../board/README.md) coordinates worker submissions and on-demand review. It has no scoring authority.
 
 ## 1. What exists
 
@@ -89,11 +91,11 @@ A later goal is a C interface compatible with the one lean-svm-jit exposes, so t
 
 ## 7. Open questions
 
-Phase 0 exists to answer the first two.
+Phase 0 separates the translation experiment from the end-to-end Rattle contract and its cost.
 
-1. **Can the specification be translated?** Rattle's Lean-to-AnTT tooling is documented for Mathlib and one Mathlib-based project on Lean 4.35.0. lean-svm-jit uses Lean 4.36.0 and no Mathlib. Whether the tooling accepts it is unknown.
-2. **Can a Rattle contract refer to the translated specification?** The semantics are written over Lean's fixed-width integers and byte arrays. A contract has to relate Rattle's machine integers and slices to those. If this binding is awkward, every proof pays for it.
-3. **What is the fallback if translation fails?** Writing the Phase 1 specification by hand in AnTT, mirroring lean-svm-jit's names, and recording that in the ledger. This loses the proved link to the other models, so it is a stopgap.
+1. **Can the specification be translated?** The [pinned translation](../spec/TRANSLATION.md) reports both kernels accepted 2,338 declarations under the translator's Lean 4.35.0. The original project uses Lean 4.36.0. Semantic fidelity remains a separate assumption, T1.
+2. **Can a Rattle contract refer to the translated specification?** The semantics are written over Lean's fixed-width integers and byte arrays. A contract has to relate Rattle's machine integers and slices to those. [AnTT lemmas](../native/binding/README.md) establish arithmetic facts. The next evidence is a real Rattle contract that uses them and the cost of proving memory access.
+3. **What is the fallback if translation fails?** Writing the Phase 1 specification by hand in AnTT, mirroring lean-svm-jit's names, and recording that in the ledger. This would require explicit approval of a new project assumption about correspondence. Keep using the translated definitions while they are available.
 4. **What specifies the later phases?** The complete runtime model is AGPL-3.0. The options are a permissive model (Solana Foundation's Solanalib and lean-svm-jit's own boundary models are candidates, both less complete), asking Asymmetric Research for other terms, or writing one. Decide before Phase 3 ends.
 5. **Specification drift.** lean-svm-jit changes quickly. Moving its pin means re-proving whatever depends on the changed definitions. Measure the cost of the first move.
 6. **Aborts.** Rattle models stack and heap exhaustion but cannot yet rule them out. The theorem reads "if the program does not abort, its result equals the specification" until that changes.

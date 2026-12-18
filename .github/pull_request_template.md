@@ -4,6 +4,12 @@
 
 Ticket:
 
+Board ID or independent scope:
+
+Tested source SHA and any later changes:
+
+Observed limitations, failed attempts and cost record:
+
 ## Statements added or changed
 
 <!-- List every contract or theorem you added or changed, and say in plain language what each claims.
@@ -19,6 +25,10 @@ Ticket:
 - [ ] Build files and scripts are unchanged (or: each change is explained below)
 - [ ] Nothing here is AGPL-licensed or derived from AGPL-licensed material
 - [ ] I have the right to contribute this under Apache-2.0
+
+## Evidence
+
+<!-- Distinguish source checks, unit tests, proof claims, executed artifact, suite populations, missing observations and ratchet baseline. Say what could not be checked. Do not include raw logs or secrets. -->
 
 ## Left behind for the next ticket
 

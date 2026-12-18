@@ -1,0 +1,96 @@
+{
+  "schema": "rattle-svm.board.v1",
+  "phase": 0,
+  "ticket": "phase0-feasibility",
+  "owner_gate": "Stop at the Phase 0 report. Only the owner can authorize Phase 1 or change approved assumptions.",
+  "contracts": [
+    {
+      "id": "P0-01",
+      "title": "Establish the build and proof baseline",
+      "needs": [],
+      "goal": "Restore the exact active toolchain without interfering with an existing build.",
+      "work": "Check the host, active checkout, bootstrap exit status, smoke test, x86 model and exprc. Record the original Lean build separately.",
+      "evidence": "Record the tested revision, clean commands, claim of the example, artifact identity, elapsed time and any failure. A partial build is a partial result."
+    },
+    {
+      "id": "P0-02",
+      "title": "Measure real v3 test coverage",
+      "needs": [],
+      "goal": "Give the spike an honest denominator while the bootstrap runs.",
+      "work": "Inspect the pinned runner and all selected v3 files. Count rows, primary bytes, exclusions and observations. Keep generated cases separate.",
+      "evidence": "Report the primary-opcode intersection and use NO_DIRECT_COVERAGE when empty. Give the missing comparisons a separate plan. Never record a pass for no cases."
+    },
+    {
+      "id": "P0-03",
+      "title": "Bind a Rattle add64 contract",
+      "needs": [
+        "P0-01"
+      ],
+      "goal": "Close question B at the implementation boundary.",
+      "work": "Reproduce the translation and bindings. Mount ml before Binding. Prove a real Rattle add64 function against translated evalAlu64 for all operands, including wraparound.",
+      "evidence": "Full build succeeds. Preserve the claim, allowed versus reached axioms, clean time, failing implementation control and exact artifact identity. Explain any limits on executable coverage."
+    },
+    {
+      "id": "P0-04",
+      "title": "Prove the state and memory relation",
+      "needs": [
+        "P0-03"
+      ],
+      "goal": "Turn the arithmetic bridge into reusable machine-state lemmas.",
+      "work": "Relate registers, PC, signed CU, frames and the four regions. Prove full-span little-endian load/store, correct failure and preservation outside the write.",
+      "evidence": "State preconditions explicitly. Show two consumers of a shared lemma, one successful access, one bounds failure and unchanged bytes outside the span."
+    },
+    {
+      "id": "P0-05",
+      "title": "Prove one-step equivalence",
+      "needs": [
+        "P0-04"
+      ],
+      "goal": "Cover every agreed v3 form and preserve failure behavior.",
+      "work": "Cover the 14 agreed encodings, CU and PC precedence, branches, jumps, memory and both exit paths. Separate the decoder from decoded execution.",
+      "evidence": "Attach a coverage map from each form to the checked theorem, dependency audit and negative controls. State what happens to every unsupported input."
+    },
+    {
+      "id": "P0-06",
+      "title": "Lift the step proof to a run",
+      "needs": [
+        "P0-05"
+      ],
+      "goal": "Resolve question A at the level of the stated interpreter contract.",
+      "work": "Prove iteration and fuel stability for all n at least toNat(cu)+1. Bind final observations, panic, abort, termination, and input/output assumptions.",
+      "evidence": "Give the exact claim, clean verdict and hash of the binary actually run. Explain every open gap through the executable. A conditional or library-only result stays partial."
+    },
+    {
+      "id": "P0-07",
+      "title": "Replay across independent implementations",
+      "needs": [
+        "P0-02",
+        "P0-06"
+      ],
+      "goal": "Distinguish comparison coverage from theorem coverage.",
+      "work": "Run eligible official cases and a separately named, nonempty v3 corpus. Compare original Lean, the identified Rattle output and Firedancer within explicit masks. Preserve holdouts.",
+      "evidence": "Report counts per population and field, disagreements, unavailable observations, one replay recipe and a negative control. No silent exclusions or substitution of suites."
+    },
+    {
+      "id": "P0-08",
+      "title": "Rebuild and score independently",
+      "needs": [
+        "P0-06"
+      ],
+      "goal": "Have the referee reproduce the result without trusting the worker.",
+      "work": "Use an isolated clean rebuild, active pin and full proof target. Follow the existing protected commit procedure. Exercise stale, empty and failing controls.",
+      "evidence": "Review the runner diff, command statuses, source and executable identity, clean time, result freshness and ratchet. Keep failed checks out of passing result files."
+    },
+    {
+      "id": "P0-09",
+      "title": "Deliver the owner decision packet",
+      "needs": [
+        "P0-07",
+        "P0-08"
+      ],
+      "goal": "Make the go or no-go decision possible.",
+      "work": "Write notes/phase0-report.md with A and B, theorem scope, costs including failures, trust, differential coverage, caveats, open decisions and recommendation.",
+      "evidence": "Push the report, stop and await the owner. On any earlier stop condition write the report immediately even if this card is locked. A review cannot start Phase 1."
+    }
+  ]
+}

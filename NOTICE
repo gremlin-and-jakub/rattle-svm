@@ -30,11 +30,11 @@ Third-party material
 When code or definitions from another project are brought into this repository,
 record here: the project, its licence, the commit, and which files derive from it.
 
-Planned sources, both Apache-2.0:
+Current and planned uses of the Apache-2.0 sources above:
 
 - lean-svm-jit, https://github.com/aeyakovenko/lean-svm-jit
-  Its sBPF semantics are the specification, to be translated into AnTT.
+  Its sBPF semantics are the specification translated into AnTT as recorded above.
   Its Rust JIT is the reference for the Rattle port.
 
 - Rattle, https://github.com/anthropics/rattle
-  Its standard library is linked into every executable built from this repository.
+  Its standard library is intended for the Rattle executable targets.

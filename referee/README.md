@@ -14,7 +14,9 @@ The referee decides what counts as progress. It is deliberately mechanical.
 
 ## What exists today
 
-`check-host.sh` and `score.sh` work. Nothing produces result files yet, so every suite reads "not run".
+The host and score scripts are present. The independent result producer remains a Phase 0 deliverable. A clean checkout without results reads "not run". When no ratchet file exists, `--ratchet` reports that there is no floor and exits successfully. That gives no evidence of a clean check or an improvement.
+
+The [contract board](../board/README.md), [development diagnostics](../tools/phase0/README.md) and agent reports cannot issue verdicts or promote scores. See [the engineering guide](../docs/ENGINE.md) for the proposed runner and negative controls.
 
 ## What is still to build
 

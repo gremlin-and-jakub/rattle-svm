@@ -24,7 +24,7 @@ awk '
     n++
     proved[n] = $5; minutes[n] = $7
     all_proved += $5; all_minutes += $7
-    if ($5 == 0) abandoned++
+    if ($5 == 0) zero_proof++
     if (!($4 in seen)) { seen[$4] = 1; order[++commits] = $4 }
     by_proved[$4] += $5; by_minutes[$4] += $7; by_rows[$4]++
     if ($8 ~ /^[0-9]+(\.[0-9]+)?$/) last_check[$4] = $8
@@ -34,7 +34,7 @@ awk '
     if (n == 0) { print "no tickets recorded yet"; exit }
     print "loop report"
     print ""
-    printf "tickets              %d (%d abandoned)\n", n, abandoned
+    printf "tickets              %d (%d with no proof closures)\n", n, zero_proof
     printf "obligations proved   %d\n", all_proved
     printf "agent minutes        %.0f\n", all_minutes
     printf "minutes per proof    %s\n", rate(all_minutes, all_proved)

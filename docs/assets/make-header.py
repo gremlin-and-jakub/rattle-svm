@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Draws docs/assets/social-preview.png (1280x640), the repository's header and social preview.
+"""Draws docs/assets/social-preview.png (1280x640), the original header.
+
+For the current Opus Genesis banner see tools/art/opus_genesis.py.
 
 Every mark in the picture is a character of raw sBPF machine code: the little-endian bytes of a
 small program built from the Phase 0 spike's opcodes (add64, sub64, mov64, ja, jeq, jne, ldxdw,

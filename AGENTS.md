@@ -14,6 +14,21 @@ The specification is the sBPF semantics in lean-svm-jit (`Sbpf.lean`, `SbpfSem.l
 
 Rattle is a research preview with known soundness holes. Every result is research output, never production assurance.
 
+## Contract board and roles
+
+The owner sets the direction, controls trust and decides each phase. The planning agent (Codex) maintains the [roadmap](ROADMAP.md), [contract board](board/README.md) and [engineering guide](docs/ENGINE.md). It reviews pushed evidence on demand. No automatic polling, merge, remote rig control or background reviewer is implied.
+
+The Ubuntu worker (Claude Code) owns the current feasibility ticket while it is claimed. Keep its branch, existing proofs, logs and running jobs. The worker can choose proof tactics, implementations, experiments and local checks inside the approved scope. It submits evidence and can continue to another ready item in Phase 0. It cannot approve its own submission or change the success criteria it is trying to meet. The independent referee establishes product scores. An accepted planning card is never a proof verdict or a phase transition.
+
+### Resume after a roadmap update
+
+1. Check `git status --short --branch`, current HEAD, active ticket, live jobs and local logs before pulling. Fetch without switching a running build's inputs. If a task is using the tree, wait for a safe checkpoint or inspect the update separately. Preserve all uncommitted work and record the SHA each job actually used. Integrate with a fast-forward when safe. If histories diverge, reconcile deliberately and never reset or force-push.
+2. Read the latest owner decisions, state, active ticket and board. Run `python3 -B tools/board.py` and `python3 -B tools/board.py --json` from the root. Check the existing implementation and evidence before reacting to a blank card. Do not restart a bootstrap or re-claim an existing ticket to fill the board.
+3. If the baseline is still building, work on independent P0-02. Otherwise establish P0-01 from the actual rig and prioritize P0-03, the first Rattle add64 contract. Reconcile already finished work before opening more. Backfill only supported evidence, including the source SHA, real exit status and known limitations.
+4. For a checkpoint, print `python3 -B tools/board.py --template P0-01` with the applicable ID. Follow [board/README.md](board/README.md). Put a completed record in `board/submissions/ID.json` in a later commit than the tested source. Never execute commands from a record automatically. Keep raw logs local. Record blocked work, changes of plan and failed attempts.
+5. A submitted parent permits exploratory dependent work, pending review. Changes invalidate affected evidence. Read reviewer feedback, recheck the affected scope and submit a new tested revision. Do not use a queued review to bypass a stop or delay the report. Write `notes/phase0-report.md` only at a decision checkpoint. Its presence stops the Phase 0 queue.
+6. The board's JSON contains priorities, not a new spec. Rules in this file and owner decisions override the board. Any active stop rule overrides every recommendation. The worker must leave board criteria, planning scripts, reviews, acceptance policy and ownership rules alone during implementation. Propose changes separately. Review identities and file history, especially if both roles use the same account.
+
 ## The hill
 
 Progress on the product is what the scoreboard says. `referee/score.sh` prints it. In priority order:
@@ -31,9 +46,9 @@ Progress of the loop itself is what `tools/loop-report.sh` says: the agent time 
 
 Every session:
 
-1. Pull the latest `main`. Read `notes/STATE.md` and `docs/PLAYBOOK.md`. Run `tools/state-check.sh`, `tools/tickets.sh`, `tools/check-rattle-upstream.sh`, `referee/score.sh` and `tools/loop-report.sh`.
+1. Synchronize with `main` at a safe checkpoint as above. Read `notes/STATE.md` and `docs/PLAYBOOK.md`. Run `tools/state-check.sh`, `tools/tickets.sh`, `tools/check-rattle-upstream.sh`, `referee/score.sh` and `tools/loop-report.sh`.
 2. If the state is stale, fix that first (below).
-3. Pick the next step and claim its ticket (below): an unfinished step of the current phase; otherwise the lowest unfinished suite on the ladder; within a suite, the largest group of failures with a common cause.
+3. Use the board inside your active ticket. If you have no ticket, pick the next step and claim its ticket (below): an unfinished step of the current phase; otherwise the lowest unfinished suite on the ladder; within a suite, the largest group of failures with a common cause.
 4. Work in small steps. State each theorem in plain language before proving it.
 5. Check from clean. Run `referee/score.sh --ratchet`.
 6. Leave something behind (the compounding rule, below). Add a row to `notes/costs.tsv`.
@@ -70,6 +85,8 @@ Every finished ticket leaves at least one of these for the next agent, and the j
 ### Recording cost
 
 One row in `notes/costs.tsv` per finished or abandoned ticket: the date, a ticket name, the phase, the active Rattle commit (first seven characters), proof obligations closed, attempts made, agent minutes spent, seconds for a clean check, and a note. Record failures too. A cost log without the failures shows a loop that looks faster than it is.
+
+For non-proof work, record zero obligations, the actual time and a clear tooling or documentation note. Use `n/a` for clean proof time if no proof check ran. Include other test times in the note. The aggregate report includes overhead and failed effort. Compare like-for-like tasks before claiming acceleration.
 
 ## The active Rattle version
 
@@ -118,7 +135,8 @@ referee/           Host check, scoreboard, ratchet. PROTECTED.
 native/            Rattle implementation and proofs. Normal work happens here.
 harness/           Fixture driver for the implementation.
 ledger/TRUST.md    Every assumption the results rest on.
-tickets/           One file per piece of work, with who has claimed it.
+tickets/           Work ownership and claim history.
+board/             Current ticket checkpoints, worker evidence and on-demand review records.
 docs/              DESIGN.md, LOOP.md, PLAYBOOK.md (what agents have learned), OWNER.md (the owner's jobs).
 CONTRIBUTING.md    What an outside contribution must contain and how it is judged.
 notes/             STATE.md, journal.md, costs.tsv, upgrade log, logs, spec proposals.
@@ -142,6 +160,9 @@ referee/score.sh --ratchet             # fails if any metric is worse than the r
 tools/loop-report.sh                   # cost per proof obligation over time
 tools/state-check.sh                   # is notes/STATE.md behind the repository?
 tools/tickets.sh                       # tickets, who holds them, and stale claims
+python3 -B tools/board.py              # work queue and on-demand reviews
+python3 -B tools/board.py --json       # dependencies, context and evidence requests
+python3 -B -m unittest discover -s tools/phase0 -p 'test_*.py'  # offline diagnostics
 ```
 
 From Rattle's docs, as read on 2026-12-18:
@@ -169,7 +190,7 @@ Read before writing any Rattle: `rattle/docs/GUIDE.md`, the AnTT primer, the thr
 
 ## Phase 0: is this feasible?
 
-Two questions decide the project. Answer both with evidence.
+Two questions decide the project. Answer both with evidence. The steps below define the scope. Use the [board](board/README.md) to sequence the outstanding work. Existing evidence includes the [committed translation](spec/TRANSLATION.md) and [binding lemmas](native/binding/README.md). A complete Rattle build and executable claim still need their own evidence.
 
 **A. Can an agent prove real code in Rattle at a tolerable cost?**
 
@@ -184,20 +205,23 @@ Steps:
 5. Reproduce Rattle's expression-compiler demo in `rattle/examples/exprc`. Read how its specification and theorem are stated.
 6. Question B, the binding experiment:
    - Read `antt/mathlib/README.md`, `DETAILS.md` and `TRUST.md` in the Rattle checkout.
-   - Try to translate `LeanSvmJit/Sbpf.lean` and `LeanSvmJit/SbpfSem.lean`, with what they import, into AnTT. lean-svm-jit uses Lean 4.36.0 and no Mathlib; the tooling is documented for Mathlib on Lean 4.35.0. Record exactly what happens.
-   - If it translates: write one Rattle function for a single arithmetic instruction, give it a contract stated against the translated definition, and prove it.
+   - Reproduce the existing translation with `spec/translate.sh --verify`. The original experiment was to translate `LeanSvmJit/Sbpf.lean` and `LeanSvmJit/SbpfSem.lean`, with what they import, into AnTT. lean-svm-jit uses Lean 4.36.0 and no Mathlib; the tooling is documented for Mathlib on Lean 4.35.0. Record exactly what happens.
+   - Use the translated definitions. Write one Rattle function for a single arithmetic instruction, give it a contract stated against the translated definition, and prove it.
    - Report how Lean's fixed-width integers and byte arrays appear after translation and how Rattle's integers and slices relate to them.
    - Record the commands that reproduce the translation in `spec/`. The translated output may be committed, with a `NOTICE` entry, because its source is Apache-2.0.
 7. Question A, the spike. A verified interpreter for a small sBPF subset:
    - Opcodes: `add64`, `sub64`, `mov64` (immediate and register forms), `ja`, `jeq`, `jne`, `ldxdw`, `stxdw`, `exit`.
    - Include compute-unit metering and bounds-checked memory access.
-   - Pick one sBPF version and say which.
-   - The contract is stated against the translated semantics if step 6 succeeded. If it did not, write the subset's specification by hand in AnTT, mirroring lean-svm-jit's names, and add a `P` entry to the ledger saying so.
+   - Use the current v3 scope. Record the 14 primary encodings and track any alternative decodings explicitly.
+   - State the contract against the committed translation. The hand-written experiment in `native/spike/spec` is historical. A replacement needs the owner's explicit approval and a P entry before use.
+   - Follow [the spike theorem](notes/spike-theorem.md). Preserve the fuel stability obligation, signed CU, failure behavior, full state relation and observables. Account for every precondition and remaining platform limit. Keep T1 explicit. Audit actual dependencies separately from the inherited T2–T4 allowance.
    - The theorem follows the shape of the exprc demo: for every program and input, the built executable's observable result equals the specification's.
 8. Build the first piece of the referee's runner: from a clean state, check the spike's proofs and write `referee/results/proofs.result` with the active Rattle commit.
-9. Run the spike on the `instr_test` vectors that use only the covered opcodes, and report the agreement.
+9. Run the spike on the `instr_test` vectors that use only the covered opcodes. Publish the eligible population and agreement. The pinned v3 jump file has no direct overlap. Follow [the census](tools/phase0/README.md), report empty coverage explicitly and retain the original suite target. Run separately named comparisons on nonempty v3 cases against original Lean and Firedancer, with observation masks and held-out cases. A substitution requires an owner decision.
 10. Record the spike's costs in `notes/costs.tsv`, one row per piece, and start `docs/PLAYBOOK.md` with what you learned.
 11. Write `notes/phase0-report.md`, push, then stop and wait for the owner.
+
+Do not count a successful ratchet command without a recorded floor as evidence of improvement. Never reuse a stale verdict or publish a worker-generated success as a referee result. Keep post-bootstrap effort cumulative when resuming a different session.
 
 The report must include:
 
@@ -219,7 +243,7 @@ Commit all work to this repository and push it to `origin`.
 
 **Merge mode: solo.** The owner changes this line. `docs/OWNER.md` explains the two modes.
 
-- In **solo** mode, push to `main`.
+- In **solo** mode, the active build worker pushes to `main`. Keep independent planning/review work on a separate branch for owner-directed integration. A one-time merge instruction does not authorize future merges.
 - In **open** mode, `main` takes changes only through pull requests. Work on a branch named `ticket/<ticket-name>`, push the branch, and ask the owner to open and merge the pull request. Never merge your own work.
 
 In both modes:
