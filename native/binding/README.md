@@ -12,7 +12,7 @@ check from clean, with `vendor/rattle` at its pin and AnTT's release build:
 
 These are AnTT binding results. [P0-03](../../board/README.md) requires a real Rattle function with a contract referring to these definitions. Verify the bootstrap status on the build rig. Keep allowed and reached axioms separate.
 
-## What is proved (Rattle 3237c14; `antt check --no-cache src`: 18 of 18, about 1.2 s)
+## What is proved (Rattle 3237c14; `antt check --no-cache src`: 31 of 31, about 1.2 s)
 
 | Lemma | Plain language | Axioms it rests on |
 |---|---|---|
@@ -26,6 +26,7 @@ These are AnTT binding results. [P0-03](../../board/README.md) requires a real R
 | `mov64-some` | mov64 returns `some src`, every version and form | lem, eps |
 | `UInt64-ext` (Word) | two translated `UInt64`s with the same value are equal; it is the translation's own `UInt64-to_nat-inj` | lem |
 | `val-of_nat`, `val-of_nat-lt`, `of_nat-val` (Word) | Lean's `UInt64.ofNat n` stands for `n % 2^64`; it keeps any value below 2^64; every `UInt64` is `ofNat` of its value | lem |
+| `Nat-lor_native` (Bits) | Lean's `|||` on naturals, translated, is native `bit_or`, for all n, m | lem |
 | `add64-word` (Word) | if r = (a + b) % 2^64, the spec's add64 on `ofNat a`, `ofNat b` returns `some (ofNat r)`, every version and form, no bound on a or b | lem, eps |
 
 "Axioms it rests on" is from `antt print --standalone src/Alu.antt NAME`. No lemma reaches `ac`.

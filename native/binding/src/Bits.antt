@@ -1,0 +1,71 @@
+-- Lean's bitwise operations on naturals, as translated, against AnTT's native ones.
+
+from Prim.Native.Nat use suc, zero, ℕ, bit_or, max, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from ml.Base.Data use Bool, false, true
+from ml.Base.Explicit use Eqᵖ
+from ml.Base.Nat use Nat-add, Nat-beq
+from ml.Base.NatLaws use Nat-add_native
+from ml.Init.Data.Nat.Bitwise.Basic use Nat-bitwise-eq_def, Nat-lor
+from ml.Init.Prelude use Bool-or, Nat-mod, inst_decidable_eq_bool, ite
+from Binding.Alu use Nat-mod_native
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+use native.Nat as L
+use native.Bits as B
+
+-- A translated Bool as a bit.
+abbrev bitv : Bool → ℕ
+bitv = elim [ false ↦ 0 | true ↦ 1 ]
+
+bitv-or : (p q : Bool) → bitv (Bool-or p q) ≡ max (bitv p) (bitv q)
+bitv-or false false = refl
+bitv-or false true = refl
+bitv-or true false = refl
+bitv-or true true = refl
+
+low : (r : ℕ) → r < 2 → bitv (Nat-beq r 1) ≡ r
+low zero h = refl
+low (suc zero) h = refl
+low (suc (suc r)) h = absurd omega
+
+-- Lean's "n % 2 == 1", as a bit, is the native low bit of n.
+parity : (n : ℕ) → bitv (Nat-beq (Nat-mod n 2) 1) ≡ n % 2
+parity n = ap (λ r. bitv (Nat-beq r 1)) (Nat-mod_native n 2) ∙ low (n % 2) (L.mod-lt n omega)
+
+-- The last branch of Lean's `bitwise`: s + s + 1 or s + s by the low bit.
+ite-bit : (b : Bool) (s : ℕ) → ite (Eqᵖ Bool b true) ⦃h = inst_decidable_eq_bool b true⦄ (Nat-add s 1) s ≡ s + bitv b
+ite-bit false s = sym (L.add-zero s)
+ite-bit true s = Nat-add_native s 1 ∙ L.add_comm 1 s
+
+arith : (A Bv P M C : ℕ) → A ≡ P + P → Bv ≡ M → C ≡ P * 2 + M → A + Bv ≡ C
+arith A Bv P M C e1 e2 e3 = omega
+
+lor-zero : (m : ℕ) → Nat-lor 0 m ≡ bit_or 0 m
+lor-zero m = Nat-bitwise-eq_def Bool-or 0 m ∙ sym (B.bit_or_comm 0 m ∙ B.bit_or-zero m)
+
+lor-suc-zero : (x : ℕ) → Nat-lor (suc x) 0 ≡ bit_or (suc x) 0
+lor-suc-zero x = Nat-bitwise-eq_def Bool-or (suc x) 0 ∙ sym (B.bit_or-zero (suc x))
+
+lor-suc-suc : (x y : ℕ) → Nat-lor (suc x / 2) (suc y / 2) ≡ bit_or (suc x / 2) (suc y / 2)
+    → Nat-lor (suc x) (suc y) ≡ bit_or (suc x) (suc y)
+lor-suc-suc x y ih =
+    let R = Nat-lor (suc x / 2) (suc y / 2) in
+    let b = Bool-or (Nat-beq (Nat-mod (suc x) 2) 1) (Nat-beq (Nat-mod (suc y) 2) 1) in
+    Nat-bitwise-eq_def Bool-or (suc x) (suc y)
+    ∙ ite-bit b (Nat-add R R)
+    ∙ arith (Nat-add R R) (bitv b) (bit_or (suc x / 2) (suc y / 2)) (max (suc x % 2) (suc y % 2))
+        (bit_or (suc x) (suc y))
+        (Nat-add_native R R ∙ ap (λ z. z + z) ih)
+        (bitv-or (Nat-beq (Nat-mod (suc x) 2) 1) (Nat-beq (Nat-mod (suc y) 2) 1)
+         ∙ ap (λ z. max z (bitv (Nat-beq (Nat-mod (suc y) 2) 1))) (parity (suc x))
+         ∙ ap (λ z. max (suc x % 2) z) (parity (suc y)))
+        (B.bit_or_step (suc x) (suc y))
+
+lor-bounded : (k n m : ℕ) → n < k → Nat-lor n m ≡ bit_or n m
+lor-bounded zero n m h = absurd omega
+lor-bounded (suc k) zero m h = lor-zero m
+lor-bounded (suc k) (suc x) zero h = lor-suc-zero x
+lor-bounded (suc k) (suc x) (suc y) h = lor-suc-suc x y (lor-bounded k (suc x / 2) (suc y / 2) omega)
+
+-- Lean's `|||` on naturals, as translated, is AnTT's native `bit_or`, for all n and m.
+pub Nat-lor_native : (n m : ℕ) → Nat-lor n m ≡ bit_or n m
+Nat-lor_native n m = lor-bounded (suc n) n m omega

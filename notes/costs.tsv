@@ -21,3 +21,4 @@
 2026-12-19	v3-census	0	3237c14	0	1	20	n/a	Reproduced the Firedancer v3 census (0 of 126 rows eligible), recorded runner observations and a separate comparison plan; non-proof work
 2026-12-19	baseline	0	3237c14	0	1	25	n/a	P0-01: smoke 184 s, exprc build and run, x86 model 232 s plus no-cache AnTT recheck; bootstrap 101 min in background, exit code not captured; non-proof work
 2026-12-19	add64-contract	0	3237c14	1	9	70	136	P0-03: first Rattle contract against translated evalAlu64 (outside Bazel module, ml and Binding mounted); 9 dev or build runs incl. 4 refused for layout, naming and constructor-import errors and 1 output-path clash; 3 negative controls; clean build 136 s at 2025c6b
+2026-12-19	bitwise-or	0	3237c14	11	3	25	1.15	Nat-lor_native via Nat-bitwise-eq_def (owner pointer), parity and ite-bit helpers, bounded induction; refused twice: zero cases missing eq_def; rests on lem only
