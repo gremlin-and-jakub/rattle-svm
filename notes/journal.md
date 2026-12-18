@@ -31,3 +31,25 @@ details in `notes/spike-log.md`.
   lean-svm-jit fetched at its pin (toolchain `leanprover/lean4:v4.36.0`).
 - Left for the next agent: playbook entries on AnTT syntax traps, the translator's type mapping and
   the handoff fence problem.
+
+## 2026-12-19 · Phase 0 planning and review tools
+
+- The status text lagged the binding checks at `be7f639`. Reconciled repository facts
+  in `ac77cc0` without guessing the current build state or changing the active ticket.
+- Added the planning board and offline diagnostics in `f40ea7c`. Twenty unit tests
+  passed on synthetic data. The independent static census of the exact pinned v3
+  jump source returned exit 3, zero primary matches among 126 rows. This prevents
+  a misleading agreement claim. A real differential run remains outstanding.
+- Added the requested Opus Genesis image and generator in `3999811`. The original
+  asset remains available. The generator is separate from the toolchain.
+- Mapped the original phase targets to proof, replay and measurement steps in
+  `387d568`. The board is for coordination, with on-demand reviews. The worker
+  still owns the feasibility ticket. No Linux proof or official result was produced.
+- Reusable work includes the board, failing controls and the census. Zero proof
+  closures can mean completed tooling work. Clarified that label in the loop report
+  without changing any calculation or excluding failed effort.
+- Owner requested integration of this update and consistent instructions across the
+  repository. `a7e1903` corrects protected documentation and comments only.
+  `b7431ad` records the coordinator/worker split. Historical notes now point to the
+  active translation. The original proof targets, approved assumptions and suite
+  definitions are unchanged. Confirm live bootstrap and proof status on Ubuntu.

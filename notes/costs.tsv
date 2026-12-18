@@ -15,3 +15,4 @@
 2026-12-18	lean-route-trial	0	3237c14	1	2	15	1.4	our own small Lean spec translated; 298 declarations accepted by both kernels; arith_returns checked; rests on Prim.Axiom.lem; first check failed only because antt was not built yet; playbook entry on the type mapping
 2026-12-18	binding-add64	0	3237c14	3	4	30	1.5	Nat-mod_native (reusable) plus add64-some/add64-val against the translated spec; playbook entries on mounting the translation and proving through dite
 2026-12-18	binding-sub-mov	0	3237c14	9	5	25	1.5	le_native, val-lt (reusable), sub64 per version, sub64-val, mov64; per-lemma axiom audit; caught my own wrong claim that v3 swaps sub imm
+2026-12-19	phase0-engine-plan	0	3237c14	0	1	18	n/a	planning and diagnostics only, approx. effort since claim, one initial 20-test offline suite (0.175s), no Rattle check

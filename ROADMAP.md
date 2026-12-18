@@ -22,7 +22,7 @@ Resolve the two original questions.
 - [ ] Cover the agreed 14 v3 encodings, the mapped state and error behavior. Prove a step, iteration and the budget-to-fuel relation. Check input/output assumptions and totality separately.
 - [ ] Measure direct eligibility in the pinned `instr_test` suite. Preserve empty coverage explicitly. Add an independently labeled set of valid v3 cases and keep a blind set out of development. Get a decision on any change to a phase target.
 - [ ] Record source revision, proof target, effective axioms, replay instructions, observed field masks, comparison disputes and cost. Demonstrate one reproducible failure that the evidence checker refuses to accept.
-- [ ] Deliver `notes/phase0-report.md` with separate answers to A and B and a go/no-go recommendation. Stop for the owner's decision. Follow the existing time limit even when the extra infrastructure is unfinished.
+- [ ] Deliver `notes/phase0-report.md` with separate answers to A and B and a go/no-go recommendation. Stop for the owner's decision. Report immediately if bootstrap cannot be completed, if an unapproved assumption would be required, or if the spike theorem remains open after about three working days of effort after bootstrap. Do not extend this window for tooling.
 
 ## Phase 1 • The sBPF machine
 

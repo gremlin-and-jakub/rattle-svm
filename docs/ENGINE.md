@@ -10,7 +10,7 @@ This is an execution brief. Read it once, inspect the current repository, then m
 
 ### 1.1 Immediate priorities
 
-1. Reconcile the live branch, running build, active ticket and owner decisions. The Linux build rig is the authority on processes running there. A fresh Windows checkout knows nothing about a local bootstrap, test database or warmed build.
+1. Reconcile the live branch, running build, active ticket and owner decisions. The Linux build rig is the authority on processes running there. A fresh checkout cannot establish the state of a local bootstrap, test database or warmed build.
 2. Check whether the roadmap and status text match current evidence. Preserve the existing numbered phases, targets and stop rule. Add development infrastructure and agent-facing tools as parallel workstreams with their own evidence.
 3. Preserve the live Phase 0 proof effort. If the compiler is ready, prioritize a real `add64` contract against the mounted translation and record the build exit status. If it is still building, do the coverage census, define an input/output example, test the evaluation logic and prepare the smallest independent build target.
 4. Fix the evidence gap in Phase 0. Measure the v3 overlap, track the exit-encoding discrepancy, create separately labeled v3 comparisons and define nonempty acceptance criteria. A successful enumerator is not a passing interpreter.
@@ -124,14 +124,14 @@ Keep proof reuse, independent evaluation and the agent interface moving alongsid
 | Did it count? | The approved referee and its existing ratchet | Keep the board and offline comparison outside official scoring. |
 | Did the engine get cheaper? | `notes/costs.tsv`, `tools/loop-report.sh` and matched trials | Keep raw attempts. Separate descriptions of the past from controlled comparisons. |
 
-For documents, bring `README.md`, `ROADMAP.md`, `docs/DESIGN.md`, `native/README.md` and `harness/README.md` into agreement. Link to the evidence instead of copying its numbers everywhere. Keep a short section for goals and another for confirmed results. The original snapshot also contains stale pre-build language in the comments of `PINS`, the specification overview and the ledger. Report those for the appropriate owner or separate protected review. No change in wording warrants a silent pin change or ledger edit.
+For documents, bring `README.md`, `ROADMAP.md`, `docs/DESIGN.md`, `native/README.md` and `harness/README.md` into agreement. Link to the evidence instead of copying its numbers everywhere. Keep a short section for goals and another for confirmed results. The original snapshot contained stale pre-build language in `PINS`, the specification overview and the ledger. Keep corrections to protected documentation separate from implementation work. No change in wording warrants a silent pin change or ledger edit.
 
 For source, keep the current directory boundaries. Start small. `native/binding` holds facts about the translated types. The spike holds the actual Rattle code and its proofs. Generalize into `native/lemmas` when a second use becomes clear. Prefer distinct `specs/`, `proofs/` and implementation files as the crate grows. External scripts in `harness/` translate inputs and observations, while `tools/` contains development-only conveniences. The protected referee rebuilds and measures independently. Keep candidate-selected policy out of it.
 
 ### 3.2 Review boundaries
 
 1. Classify changed paths before executing them. Separate policy, specification, build logic, statements, proof bodies and ordinary code. A public claim can be changed from a source annotation, a definition, a type, a mount or a build flag. Inspect meaning as well as filenames.
-2. Preserve the repository's mode. In the reference solo setup, the active worker owns work on main. Independent planning changes go through a review branch to avoid interrupting that live run. Follow current instructions for any new ticket or change in mode. No merge by the author of a review proposal.
+2. Preserve the repository's mode. In the reference solo setup, the active worker owns work on main. Independent planning changes go through a review branch to avoid interrupting that live run. Follow the current instructions for any new ticket or change in mode. Integration is owner-directed. Do not infer future merge authority.
 3. Use separate `protected:` commits for permitted additions under `PINS`, `spec/`, `fixtures/` or `referee/`. List them for review in `notes/STATE.md`. Never combine a logic change with a lower target or loosened comparator. Check owner review paths in `.github/CODEOWNERS` as well.
 4. Keep the Asymmetric Research implementation outside the tree as an external process only. Do not copy, translate, import or transcribe it. For permitted upstream material preserve notices and record origin, commit and affected files in `NOTICE`. Keep external checkouts, caches, raw fixtures, output files, sensitive logs and binaries out of commits.
 5. Use `git diff --check` and an explicit staged-file review. Reconcile shared records at integration. Never replay an older state file over the active worker's newer report. Re-run the independent checks on the resulting revision.
@@ -176,7 +176,7 @@ Return a compact assessment on each review.
 
 ### 4.3 Avoid a shared-state race
 
-If the build agent is already on main, keep the PR separate until the owner integrates it. Review the PR in a clean worktree and reconcile any new commits. Main's worker ticket, logs and caches remain untouched. Before integration the worker can read the board and cite card IDs in the journal. After integration use the board commands from the merged tree. The review queue does not trigger background jobs. The owner can ask for a review whenever a checkpoint has been pushed.
+If the build agent is already on main, keep planning changes separate until owner-directed integration. Review the PR in a clean worktree and reconcile any new commits. Main's worker ticket, logs and caches remain untouched. Before integration the worker can read the board and cite card IDs in the journal. After integration use the board commands from the merged tree. The review queue does not trigger background jobs. The owner can ask for a review whenever a checkpoint has been pushed.
 
 ## 5. Build the proof from one arithmetic operation outward
 
@@ -381,7 +381,7 @@ Implement the smallest working proof runner in a separate protected addition fol
 5. Confirm the program starts, completes expected requests and correctly rejects malformed ones. Run the full eligible frozen population and an independent holdout. Log timeouts, partial writes, crashes, decode failures and disagreements explicitly. Repeat a fixed sample to compare canonical outcomes.
 6. Assemble an immutable per-run record. Validate completeness **before** projecting the result into existing scoreboard files. Use a temporary location and atomic publication on the same filesystem. Bind the published result set to one source revision and run ID. A cache keyed solely by Rattle commit cannot distinguish two different candidate builds.
 7. For a successful proof projection follow the exact format expected by `referee/score.sh`. At the reviewed pin the proof summary includes `rattle=<full active commit>`, `clean=yes` and `checked=yes` in `referee/results/proofs.result`. Never create this summary by hand. Keep machine-specific files out of Git.
-8. Run `referee/score.sh --ratchet`. Verify case membership, observations and semantic claims independently of the counts. Check every previously accepted metric. A held floor without an improvement is insufficient for a new promotion under the existing rule. Missing baselines require owner-reviewed initialization. Never lower the floor automatically.
+8. Run `referee/score.sh --ratchet`. Verify case membership, observations and semantic claims independently of the counts. Check every previously accepted metric. A held floor without an improvement is insufficient for a new product promotion. The contribution policy distinguishes documentation and tooling from scored work. Missing baselines require owner-reviewed initialization. Never lower the floor automatically.
 
 ### 8.2 Failing controls required before relying on the runner
 
@@ -458,7 +458,7 @@ Do not start a new proof language, a parallel SVM semantics, an autonomous promo
 
 ### 10.1 Preserve history, correct the interpretation
 
-Keep the existing nine-column cost ledger. Use real tabs. Record date, ticket, phase, short Rattle commit, obligations closed, attempts, active minutes, clean seconds and a note. Include failed and abandoned work. Do not count a synthetic unit test as a theorem. Mark non-proof engineering explicitly. The existing report counts zero-proof rows in its abandoned tally, so distinguish tool work from abandoned proof attempts in analysis.
+Keep the existing nine-column cost ledger. Use real tabs. Record date, ticket, phase, short Rattle commit, obligations closed, attempts, active minutes, clean seconds and a note. Include failed and abandoned work. Do not count a synthetic unit test as a theorem. Mark non-proof engineering explicitly. The report at `be7f639` classified every zero-proof row as abandoned. The revised label counts rows with no proof closures. Separate completed tooling from abandoned proof attempts in analysis.
 
 At `be7f639` the four recorded rows total 78 minutes and 36 counted items. That is roughly 2.17 minutes per item. Removing the 23 hand-written specification examples yields 70 minutes over 13 items, roughly 5.38. The two arithmetic binding rows alone yield 55 minutes over 12, roughly 4.58. These aggregates describe different kinds of work. They cannot establish acceleration. Preserve the existing report as a diagnostic.
 

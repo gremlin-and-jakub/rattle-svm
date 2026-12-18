@@ -1,6 +1,6 @@
 # phase0-engine-plan
 
-Status: claimed
+Status: done
 Owner: codex
 Claimed: 2026-12-19
 Branch: ticket/phase0-engine-plan
@@ -23,3 +23,8 @@ No new assumption, fixture target, phase change or official result.
 
 Independent planning work requested by the owner. The existing feasibility
 ticket, its Linux build, and the production referee remain with their owners.
+
+The planning deliverables are in ROADMAP.md, docs/ENGINE.md, board/ and
+tools/phase0/. Twenty offline tests passed and the exact pinned v3 jump
+file gave zero direct matches. This closes the planning ticket only.
+No Linux proof, score increase or phase change is claimed.

@@ -62,26 +62,39 @@ phase suite                  pass / total                   reference
   of the subset with checked examples (`native/spike/spec`), the fallback if translation fails.
   Not used by any contract, so no `P` entry yet.
 
+## Planning and tooling
+
+- [Phase 0 board](../board/README.md) and [engineering guide](../docs/ENGINE.md) added
+  for the current ticket. Read the rig state before using the queue. Reviews are on demand.
+- Static census of the pinned Firedancer v3 jump file found zero primary matches in 126
+  rows. This is a selection gap. Preserve the original target and report generated v3
+  comparisons separately. A substitution would need an owner decision.
+- Offline diagnostics passed 20 tests. No Linux build, proof or execution score is
+  inferred. The planning branch reads 0 project and 15 inherited ledger rows
+  after the T2–T4 decision. The rig snapshot above predates those rows.
+  At the planning base there was no tracked ratchet floor to compare.
+
 ## Next
 
-1. After the bootstrap: a Rattle `add64` with a contract stated through `native/binding` against the
-   translated `evalAlu64` (step 6), then smoke test, x86 model, exprc (steps 3 and 5).
-2. Meanwhile: start the Rattle side of the spike as far as is possible without a built `rattle`.
+1. Keep the existing `phase0-feasibility` claim. Confirm the running job, its source revision
+   and its real exit status on Ubuntu. Fetch first and integrate safely per [AGENTS.md](../AGENTS.md).
+   Do not restart a build or discard work to reconcile this document.
+2. Read [the board](../board/README.md). Run `python3 -B tools/board.py --json`.
+   Reconcile earlier evidence with P0-01. If the compiler is busy, reproduce P0-02.
+   After the baseline checks, prioritize P0-03, a Rattle add64 contract against translated
+   evalAlu64. Preserve the full [spike statement](spike-theorem.md).
+3. Report the tested SHA, checks, dependencies, cost and limits. Continue within Phase 0.
+   At a stop rule or final checkpoint write the report, push and wait for the owner.
 
 ## For the owner
 
-- `protected:` commit awaiting review: `2ea6b08`, the translated spec in `spec/translated/` and
-  `spec/translate.sh` that reproduces it (an addition AGENTS.md allows). `spec/README.md`'s "Why this
-  folder is empty" is now out of date; I left the owner's text alone.
-- `protected:` commit awaiting review: the follow-up's `referee/score.sh` and `referee/README.md`
-  (the ratchet guard), unchanged from the follow-up.
+- `protected:` commit `a7e1903` updates PINS comments and documentation in spec,
+  fixtures and referee only. Pin values, generated code, targets, scripts and floor are unchanged.
+- Earlier review items remain separate. `2ea6b08` added the translated specification
+  and reproducer. The previous ratchet-guard change affected referee/score.sh and
+  referee/README.md. This planning update makes no ruling on those items.
 - Decided 2026-12-18: `lem`, `ac`, `eps` approved as inherited (ledger T2–T4), with seven conditions
   in `notes/owner-decisions.md`. Ledger rows added; ticket `axiom-reduction` opened.
 - Reminder: `docs/OWNER.md` recommends a ruleset on `main` that blocks force pushes and deletions.
   Only the owner can set it.
-- The handoff's fences arrived as seven tildes while its unpack script expects eight. A copy was
-  normalised before unpacking; file contents are as received.
-- Rattle's own checkout (`vendor/rattle`, not committed) contains a `CLAUDE.md` of its own. It was
-  left alone, as the handoff asks for the checkout.
-- `native/spike/spec` was written under the earlier brief; if it becomes the fallback, its names
-  should be changed to mirror lean-svm-jit's.
+- Keep the earlier hand-written subset as a historical experiment. It has no role in the active correctness claim.
