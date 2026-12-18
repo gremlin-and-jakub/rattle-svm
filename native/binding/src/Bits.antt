@@ -1,12 +1,12 @@
 -- Lean's bitwise operations on naturals, as translated, against AnTT's native ones.
 
-from Prim.Native.Nat use suc, zero, ℕ, bit_or, max, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, bit_and, bit_or, max, min, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
 from ml.Base.Data use Bool, false, true
 from ml.Base.Explicit use Eqᵖ
 from ml.Base.Nat use Nat-add, Nat-beq
 from ml.Base.NatLaws use Nat-add_native
-from ml.Init.Data.Nat.Bitwise.Basic use Nat-bitwise-eq_def, Nat-lor
-from ml.Init.Prelude use Bool-or, Nat-mod, inst_decidable_eq_bool, ite
+from ml.Init.Data.Nat.Bitwise.Basic use Nat-bitwise-eq_def, Nat-land, Nat-lor
+from ml.Init.Prelude use Bool-and, Bool-or, Nat-mod, inst_decidable_eq_bool, ite
 from Binding.Alu use Nat-mod_native
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 use native.Nat as L
@@ -69,3 +69,40 @@ lor-bounded (suc k) (suc x) (suc y) h = lor-suc-suc x y (lor-bounded k (suc x / 
 -- Lean's `|||` on naturals, as translated, is AnTT's native `bit_or`, for all n and m.
 pub Nat-lor_native : (n m : ℕ) → Nat-lor n m ≡ bit_or n m
 Nat-lor_native n m = lor-bounded (suc n) n m omega
+
+bitv-and : (p q : Bool) → bitv (Bool-and p q) ≡ min (bitv p) (bitv q)
+bitv-and false false = refl
+bitv-and false true = refl
+bitv-and true false = refl
+bitv-and true true = refl
+
+land-zero : (m : ℕ) → Nat-land 0 m ≡ bit_and 0 m
+land-zero m = Nat-bitwise-eq_def Bool-and 0 m ∙ sym (B.bit_and_comm 0 m ∙ B.bit_and-zero m)
+
+land-suc-zero : (x : ℕ) → Nat-land (suc x) 0 ≡ bit_and (suc x) 0
+land-suc-zero x = Nat-bitwise-eq_def Bool-and (suc x) 0 ∙ sym (B.bit_and-zero (suc x))
+
+land-suc-suc : (x y : ℕ) → Nat-land (suc x / 2) (suc y / 2) ≡ bit_and (suc x / 2) (suc y / 2)
+    → Nat-land (suc x) (suc y) ≡ bit_and (suc x) (suc y)
+land-suc-suc x y ih =
+    let R = Nat-land (suc x / 2) (suc y / 2) in
+    let b = Bool-and (Nat-beq (Nat-mod (suc x) 2) 1) (Nat-beq (Nat-mod (suc y) 2) 1) in
+    Nat-bitwise-eq_def Bool-and (suc x) (suc y)
+    ∙ ite-bit b (Nat-add R R)
+    ∙ arith (Nat-add R R) (bitv b) (bit_and (suc x / 2) (suc y / 2)) (min (suc x % 2) (suc y % 2))
+        (bit_and (suc x) (suc y))
+        (Nat-add_native R R ∙ ap (λ z. z + z) ih)
+        (bitv-and (Nat-beq (Nat-mod (suc x) 2) 1) (Nat-beq (Nat-mod (suc y) 2) 1)
+         ∙ ap (λ z. min z (bitv (Nat-beq (Nat-mod (suc y) 2) 1))) (parity (suc x))
+         ∙ ap (λ z. min (suc x % 2) z) (parity (suc y)))
+        (B.bit_and_step (suc x) (suc y))
+
+land-bounded : (k n m : ℕ) → n < k → Nat-land n m ≡ bit_and n m
+land-bounded zero n m h = absurd omega
+land-bounded (suc k) zero m h = land-zero m
+land-bounded (suc k) (suc x) zero h = land-suc-zero x
+land-bounded (suc k) (suc x) (suc y) h = land-suc-suc x y (land-bounded k (suc x / 2) (suc y / 2) omega)
+
+-- Lean's `&&&` on naturals, as translated, is AnTT's native `bit_and`, for all n and m.
+pub Nat-land_native : (n m : ℕ) → Nat-land n m ≡ bit_and n m
+Nat-land_native n m = land-bounded (suc n) n m omega
