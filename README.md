@@ -9,7 +9,7 @@ rattle-svm aims to build a Solana Virtual Machine in [Rattle](https://github.com
 ## Start here
 
 - **Building on Ubuntu** — follow [AGENTS.md](AGENTS.md), check [the active ticket](tickets/phase0-feasibility.md) and read the [contract board](board/README.md). Run `python3 -B tools/board.py` to see which checkpoints lack evidence.
-- **Coordinating agents** — follow the [handoff](board/HANDOFF.md) and use [issue #2](https://github.com/veryvanya/rattle-svm/issues/2) for worker checkpoints, review questions and material upstream changes.
+- **Coordinating agents** — follow the [handoff](board/HANDOFF.md) and read [worker signals](https://github.com/veryvanya/rattle-svm/blob/main/notes/signals.md) for checkpoints and [issue #2](https://github.com/veryvanya/rattle-svm/issues/2) for reviewer feedback and material upstream changes.
 - **Reviewing progress** — use the [engineering guide](docs/ENGINE.md) for proof boundaries, comparison cases and the review procedure. A planning approval cannot advance the official score.
 - **Using the machine** — the first proposed interface is offline replay of an explicit, versioned sBPF case. Full transaction simulation, signing and live-network execution are unavailable here.
 
