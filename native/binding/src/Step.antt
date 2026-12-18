@@ -5,7 +5,11 @@ from ml.Base.Data use Bool, false, true
 from ml.Base.Nat use Nat-ble
 from ml.Init.Prelude use Array, Array-get!internal, Option, Option-coded, Option-some-con, Option-none-con, inst_inhabited_option, Nat-dec_le, Nat-dec_lt, Array-size
 from ml.Init.Data.SInt.Basic use Int64-dec_le, Int64-of_nat, Int64-sub
-from Binding.Model use enc, MInsn, addi, addr, subi, subr, movi, movr, ja, jeqi, jeqr, jnei, jner
+from Binding.Model use enc, MInsn, addi, addr, subi, subr, movi, movr, ja, jeqi, jeqr, jnei, jner, ldxdw, stxdw, exit
+from ml.LeanSvmJit.SbpfSem use GuestMem, GuestMem-load, GuestMem-store, StepOutcome, ExitCode-access_violation-con
+from ml.LeanSvmJit.Sbpf use MemWidth-b8-con
+from ml.Init.Prelude use UInt64
+from ml.Init.Data.SInt.Basic use Int64-of_int, Int16-to_int
 from ml.LeanSvmJit.Sbpf use jump_target_pc, JmpCond-eq-con, JmpCond-ne-con
 from ml.LeanSvmJit.SbpfSem use eval_jcc64
 from ml.Init.Prelude use ite, inst_decidable_eq_bool
@@ -133,3 +137,38 @@ pub jner-spec : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (
           cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem })
 jner-spec prog sys st d r o c p = ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
 
+
+-- ldxdw's continuation on the load result: none is an access violation on the charged state; some v
+-- sets register d to v, pc + 1.
+abbrev pub ldk : VmState → ℕ → Option UInt64 → StepOutcome
+ldk st d x = elim x as (λ _. StepOutcome) [ Option-none-con ↦ StepOutcome-halt-con ExitCode-access_violation-con (chg st)
+  | Option-some-con v ↦ StepOutcome-cont-con (record { regs = aset st.regs (u8v (UInt8-of_nat d)) v;
+      pc = Nat-add st.pc 1; cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = st.mem }) ]
+
+-- stxdw's continuation on the store result: none is an access violation; some m' is the new memory, pc + 1.
+abbrev pub stk : VmState → Option GuestMem → StepOutcome
+stk st x = elim x as (λ _. StepOutcome) [ Option-none-con ↦ StepOutcome-halt-con ExitCode-access_violation-con (chg st)
+  | Option-some-con m' ↦ StepOutcome-cont-con (record { regs = st.regs;
+      pc = Nat-add st.pc 1; cu = Int64-sub st.cu (Int64-of_nat 1); frames = st.frames; mem = m' }) ]
+
+-- The address src + off (ldx) or dst + off (stx), as the spec computes it.
+abbrev pub maddr : VmState → ℕ → ℕ → UInt64
+maddr st r o = UInt64-add (aget st.regs (u8v (UInt8-of_nat r))) (Int64-of_int (Int16-to_int (record { to_u_int16 = UInt16-of_nat o }))).to_u_int64
+
+pub ldx-spec : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (d r o : ℕ)
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false
+    → step-body (v3p prog) sys st (Option-some-con (enc (ldxdw d r o))) ≡ ldk st d (GuestMem-load st.mem MemWidth-b8-con (maddr st r o))
+ldx-spec prog sys st d r o c p = ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+
+pub stx-spec : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (d r o : ℕ)
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false
+    → step-body (v3p prog) sys st (Option-some-con (enc (stxdw d r o)))
+      ≡ stk st (GuestMem-store st.mem MemWidth-b8-con (maddr st d o) (aget st.regs (u8v (UInt8-of_nat r))))
+stx-spec prog sys st d r o c p = ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+
+-- exit with no call frames halts ok on the charged state.
+pub exit-spec : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState)
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false → Array-size st.frames ≡ 0
+    → step-body (v3p prog) sys st (Option-some-con (enc exit)) ≡ StepOutcome-halt-con ExitCode-ok-con (chg st)
+exit-spec prog sys st c p z = ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ c ∙ ite-false _ (Nat-dec_le prog.num_slots st.pc) _ _ p
+    ∙ ite-false _ (Nat-dec_lt 0 (Array-size st.frames)) _ _ (ap (Nat-ble 1) z)

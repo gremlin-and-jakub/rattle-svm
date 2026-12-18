@@ -1,0 +1,58 @@
+-- Loads and stores: the model's first-fit region tests against the spec's offsetOf.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Logic use ◌⊎◌, inl, inr
+from ml.Base.Data use Bool, false, true
+from ml.Base.Nat use Nat-ble
+from ml.Base.NatLaws use ble_of_le, le_of_ble
+from ml.Init.Prelude use UInt64, Option-some-con, Option-none-con
+from ml.LeanSvmJit.SbpfSem use MemRegion
+from Binding.Alu use val
+from Binding.Region use off8, ble-false
+from Binding.State use RegionM, RegionRel, len, at, ltdec, rel-off-some, rel-off-below, rel-off-over
+from Binding.Model use leb, andb, ifb, fits
+
+pub leb-ble : (a b : ℕ) → leb a b ≡ Nat-ble a b
+leb-ble zero b = refl
+leb-ble (suc a) zero = refl
+leb-ble (suc a) (suc b) = leb-ble a b
+
+pub ft : {A : Type 0} → false ≡ true → A
+ft e = absurd (omega only (ap {B = ℕ} (λ b. ifb b 1 0) e))
+
+-- The model's fits m a decides the spec's 8-byte offsetOf for the related region, at vaddr = a.
+pub fits-off : (r : MemRegion) (m : RegionM) → RegionRel r m → (vaddr : UInt64) (a : ℕ) → val vaddr ≡ a
+    → off8 r vaddr ≡ ifb (fits m a) (Option-some-con (a - m.0)) Option-none-con
+fits-off r m rel vaddr a e = go (ltdec a m.0)
+  where
+    go : (a < m.0) ⊎ (m.0 ≤ a) → off8 r vaddr ≡ ifb (fits m a) (Option-some-con (a - m.0)) Option-none-con
+    go (inl h) = rel-off-below r m rel vaddr (subst (λ z. z < m.0) (sym e) h)
+        ∙ sym (ap (λ b. ifb (andb b (leb ((a - m.0) + 8) (len m.1.0))) (Option-some-con (a - m.0)) Option-none-con)
+                  (leb-ble m.0 a ∙ ble-false m.0 a h))
+    go (inr h) = go2 (ltdec (len m.1.0) ((a - m.0) + 8))
+      where
+        go2 : (len m.1.0 < (a - m.0) + 8) ⊎ ((a - m.0) + 8 ≤ len m.1.0)
+            → off8 r vaddr ≡ ifb (fits m a) (Option-some-con (a - m.0)) Option-none-con
+        go2 (inl h2) = rel-off-over r m rel vaddr (subst (λ z. m.0 ≤ z) (sym e) h)
+              (subst (λ z. len m.1.0 < (z - m.0) + 8) (sym e) h2)
+            ∙ sym (ap (λ b. ifb (andb b (leb ((a - m.0) + 8) (len m.1.0))) (Option-some-con (a - m.0)) Option-none-con)
+                      (leb-ble m.0 a ∙ ble_of_le {a = m.0} {b = a} h)
+                   ∙ ap (λ b. ifb b (Option-some-con (a - m.0)) Option-none-con)
+                      (leb-ble ((a - m.0) + 8) (len m.1.0) ∙ ble-false ((a - m.0) + 8) (len m.1.0) h2))
+        go2 (inr h2) = rel-off-some r m rel vaddr (subst (λ z. m.0 ≤ z) (sym e) h)
+              (subst (λ z. (z - m.0) + 8 ≤ len m.1.0) (sym e) h2)
+            ∙ ap (λ z. Option-some-con (z - m.0)) e
+            ∙ sym (ap (λ b. ifb (andb b (leb ((a - m.0) + 8) (len m.1.0))) (Option-some-con (a - m.0)) Option-none-con)
+                      (leb-ble m.0 a ∙ ble_of_le {a = m.0} {b = a} h)
+                   ∙ ap (λ b. ifb b (Option-some-con (a - m.0)) Option-none-con)
+                      (leb-ble ((a - m.0) + 8) (len m.1.0) ∙ ble_of_le {a = (a - m.0) + 8} {b = len m.1.0} h2))
+
+-- When fits m a holds, the 8 bytes lie inside the region.
+pub fits-bound : (m : RegionM) (a : ℕ) → fits m a ≡ true → (a - m.0) + 8 ≤ len m.1.0
+fits-bound m a e = go (leb m.0 a) refl
+  where
+    go : (d : Bool) → leb m.0 a ≡ d → (a - m.0) + 8 ≤ len m.1.0
+    go false e1 = ft (sym (ap (λ b. andb b (leb ((a - m.0) + 8) (len m.1.0))) e1) ∙ e)
+    go true e1 = le_of_ble ((a - m.0) + 8) (len m.1.0)
+        (sym (leb-ble ((a - m.0) + 8) (len m.1.0)) ∙ sym (ap (λ b. andb b (leb ((a - m.0) + 8) (len m.1.0))) e1) ∙ e)

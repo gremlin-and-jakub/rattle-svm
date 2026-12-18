@@ -84,10 +84,10 @@ offset-over r vaddr len h1 h2 =
 
 -- Load and store at width 8, restated with small named pieces (each equation below is `refl`).
 
-abbrev sel : {A : Type 0} → Option ℕ → A → (ℕ → A) → A
+abbrev pub sel : {A : Type 0} → Option ℕ → A → (ℕ → A) → A
 sel {A} o n s = elim o as (λ _. A) [ Option-none-con ↦ n | Option-some-con k ↦ s k ]
 
-abbrev orElse : Option UInt64 → Option UInt64 → Option UInt64
+abbrev pub orElse : Option UInt64 → Option UInt64 → Option UInt64
 orElse a b = elim a as (λ _. Option UInt64) [ Option-none-con ↦ b | Option-some-con x ↦ Option-some-con x ]
 
 abbrev pub off8 : MemRegion → UInt64 → Option ℕ
@@ -96,11 +96,11 @@ off8 r vaddr = MemRegion-offset_of r vaddr (UInt64-of_nat 8)
 abbrev pub rd8 : MemRegion → UInt64 → Option UInt64
 rd8 r vaddr = sel (off8 r vaddr) Option-none-con (λ o. Option-some-con (read_u64_le r.data' o))
 
-load8-shape : (m : GuestMem) (vaddr : UInt64)
+pub load8-shape : (m : GuestMem) (vaddr : UInt64)
     → GuestMem-load m MemWidth-b8-con vaddr ≡ orElse (rd8 m.stack vaddr) (orElse (rd8 m.input vaddr) (orElse (rd8 m.heap vaddr) (rd8 m.rodata vaddr)))
 load8-shape m vaddr = refl
 
-abbrev wbr : Bool → GuestMem → Option GuestMem
+abbrev pub wbr : Bool → GuestMem → Option GuestMem
 wbr w m' = ite (Eqᵖ Bool w true) ⦃h = inst_decidable_eq_bool w true⦄ (Option-some-con m') Option-none-con
 
 -- The memory after an 8-byte store of v at offset o of the stack, input or heap region.
@@ -113,7 +113,7 @@ set-input m o v = record { rodata = m.rodata; stack = m.stack; heap = m.heap; in
 abbrev pub set-heap : GuestMem → ℕ → UInt64 → GuestMem
 set-heap m o v = record { rodata = m.rodata; stack = m.stack; heap = MemRegion-mk m.heap.vaddr (write_bytes_le m.heap.data' o MemWidth-b8-con v) m.heap.writable; input = m.input }
 
-store8-shape : (m : GuestMem) (vaddr v : UInt64)
+pub store8-shape : (m : GuestMem) (vaddr v : UInt64)
     → GuestMem-store m MemWidth-b8-con vaddr v
       ≡ sel (off8 m.stack vaddr)
           (sel (off8 m.input vaddr)

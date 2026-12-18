@@ -1,0 +1,165 @@
+-- ldxdw and stxdw agree with the spec step: first-fit region choice, little-endian value, exact
+-- 8-byte footprint, read-only and out-of-range failures as access violations.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from ml.Base.Data use Bool, false, true
+from ml.Base.Logic use Eqᵖ
+from ml.Base.Nat use Nat-ble, Nat-add
+from ml.Init.Prelude use UInt64, Option, Option-some-con, Option-none-con, UInt8-of_nat, ite, inst_decidable_eq_bool
+from ml.Init.Data.UInt.BasicAux use UInt8-to_nat as u8v, UInt16-of_nat
+from ml.Init.Data.UInt.Basic use UInt64-add
+from ml.Init.Data.SInt.Basic use Int64-dec_le, Int64-of_nat, Int64-sub, Int64-of_int, Int16-to_int
+from ml.LeanSvmJit.Sbpf use VerifiedProgram, read_u64_le, MemWidth-b8-con
+from ml.LeanSvmJit.SbpfSem use GuestMem-load, GuestMem-store, SyscallHandler, VmState, StepOutcome, StepOutcome-halt-con, StepOutcome-cont-con, GuestMem, MemRegion, MemRegion-mk, write_bytes_le, ExitCode-access_violation-con
+from Binding.Alu use val, val-lt, add64-val
+from Binding.Regs use aget
+from Binding.Region use off8, set-stack, set-input, set-heap, sel, orElse, rd8, wbr, load8-shape, store8-shape
+from Binding.State use RegionM, RegionRel, len, at, rel-load, rel-store, state-charge
+from Binding.Model use MState, mcont, mhalt, setreg, setpc, charge, exec, ldxdw, stxdw, enc, ifb, fits, le8, wr8, wreg
+from Binding.Step use v3p, chg, ldk, stk, maddr, ldx-spec, stx-spec
+from Binding.StepBody use step-body
+from Binding.StepRel use SRel, OutRel, alu-ok, get-reg, u16-of, next-pc
+from Binding.Ints use sx16, sext16-val
+from Binding.Mem use fits-off, fits-bound
+from Binding.Wr8 use wr8-len, wr8-out, wr8-in
+
+-- The address agrees: val (src + off) = (reg + sx16 off) mod 2^64.
+pub addr-val : (st : VmState) (M : MState) → SRel st M → (r o : ℕ) → r < 11 → o < 2 ^ 16
+    → val (maddr st r o) ≡ (at M.regs r + sx16 o) % 2 ^ 64
+addr-val st M R r o hr ho =
+    add64-val (aget st.regs (u8v (UInt8-of_nat r))) (Int64-of_int (Int16-to_int (record { to_u_int16 = UInt16-of_nat o }))).to_u_int64
+    ∙ ap (λ x. (x + val (Int64-of_int (Int16-to_int (record { to_u_int16 = UInt16-of_nat o }))).to_u_int64) % 2 ^ 64) (get-reg st M R r hr)
+    ∙ ap (λ y. (at M.regs r + y) % 2 ^ 64) (sext16-val (record { to_u_int16 = UInt16-of_nat o }) ∙ ap sx16 (u16-of o ho))
+
+-- A successful 8-byte read from a related region.
+ld-leaf : (st : VmState) (M : MState) → SRel st M → (d : ℕ) → d < 11 → 0 < M.cu
+    → (rg : MemRegion) (m : RegionM) → RegionRel rg m → (k : ℕ)
+    → OutRel (ldk st d (Option-some-con (read_u64_le rg.data' k))) (mcont (setpc (setreg (charge M) d (le8 m.1.0 k)) (M.pc + 1)))
+ld-leaf st M R d hd hc rg m rel k =
+    alu-ok (ldk st d (Option-some-con (read_u64_le rg.data' k))) st M d (le8 m.1.0 k) (read_u64_le rg.data' k) R hd
+      (subst (λ y. y < 2 ^ 64) (rel-load rg m rel k) (val-lt (read_u64_le rg.data' k))) (rel-load rg m rel k) hc refl
+
+-- An access violation on the charged state.
+av-leaf : (st : VmState) (M : MState) → SRel st M → 0 < M.cu
+    → OutRel (StepOutcome-halt-con ExitCode-access_violation-con (chg st)) (mhalt ExitCode-access_violation-con (charge M))
+av-leaf st M R hc = (refl, state-charge st M.regs M.pc M.cu M.ro M.st M.hp M.inp R hc)
+
+-- The load, with the four region tests as free Booleans in first-fit order.
+abbrev lg : VmState → ℕ → Option ℕ → Option ℕ → Option ℕ → Option ℕ → StepOutcome
+lg st d x1 x2 x3 x4 = ldk st d (orElse (sel x1 Option-none-con (λ k. Option-some-con (read_u64_le st.mem.stack.data' k)))
+                (orElse (sel x2 Option-none-con (λ k. Option-some-con (read_u64_le st.mem.input.data' k)))
+                (orElse (sel x3 Option-none-con (λ k. Option-some-con (read_u64_le st.mem.heap.data' k)))
+                        (sel x4 Option-none-con (λ k. Option-some-con (read_u64_le st.mem.rodata.data' k))))))
+
+ld-shape : (st : VmState) (d : ℕ) (A : UInt64)
+    → ldk st d (GuestMem-load st.mem MemWidth-b8-con A) ≡ lg st d (off8 st.mem.stack A) (off8 st.mem.input A) (off8 st.mem.heap A) (off8 st.mem.rodata A)
+ld-shape st d A = ap (ldk st d) (load8-shape st.mem A)
+
+ldx-gen : (st : VmState) (M : MState) → SRel st M → (d a : ℕ) → d < 11 → 0 < M.cu → (f1 f2 f3 f4 : Bool)
+    → OutRel (lg st d (ifb f1 (Option-some-con (a - M.st.0)) Option-none-con) (ifb f2 (Option-some-con (a - M.inp.0)) Option-none-con)
+                     (ifb f3 (Option-some-con (a - M.hp.0)) Option-none-con) (ifb f4 (Option-some-con (a - M.ro.0)) Option-none-con))
+             (ifb f1 (mcont (setpc (setreg (charge M) d (le8 M.st.1.0 (a - M.st.0))) (M.pc + 1)))
+             (ifb f2 (mcont (setpc (setreg (charge M) d (le8 M.inp.1.0 (a - M.inp.0))) (M.pc + 1)))
+             (ifb f3 (mcont (setpc (setreg (charge M) d (le8 M.hp.1.0 (a - M.hp.0))) (M.pc + 1)))
+             (ifb f4 (mcont (setpc (setreg (charge M) d (le8 M.ro.1.0 (a - M.ro.0))) (M.pc + 1)))
+               (mhalt ExitCode-access_violation-con (charge M))))))
+ldx-gen st M R d a hd hc true f2 f3 f4 = ld-leaf st M R d hd hc st.mem.stack M.st R.1.1.1.1.1.0 (a - M.st.0)
+ldx-gen st M R d a hd hc false true f3 f4 = ld-leaf st M R d hd hc st.mem.input M.inp R.1.1.1.1.1.1.1 (a - M.inp.0)
+ldx-gen st M R d a hd hc false false true f4 = ld-leaf st M R d hd hc st.mem.heap M.hp R.1.1.1.1.1.1.0 (a - M.hp.0)
+ldx-gen st M R d a hd hc false false false true = ld-leaf st M R d hd hc st.mem.rodata M.ro R.1.1.1.1.0 (a - M.ro.0)
+ldx-gen st M R d a hd hc false false false false = av-leaf st M R hc
+
+-- ldxdw: under the relation, with the cu and pc tests passed, the spec's step and the model's exec agree,
+-- including which region is read (stack, input, heap, rodata, first fit) and the access violation when none fits.
+pub ldx-ok : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (d r o : ℕ)
+    → SRel st M → d < 11 → r < 11 → o < 2 ^ 16
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false → 0 < M.cu
+    → OutRel (step-body (v3p prog) sys st (Option-some-con (enc (ldxdw d r o)))) (exec (ldxdw d r o) (charge M))
+ldx-ok prog sys st M d r o R hd hr ho c p hc =
+    let a = (at M.regs r + sx16 o) % 2 ^ 64 in
+    let A = maddr st r o in
+    let e = addr-val st M R r o hr ho in
+    subst (λ q. OutRel q (exec (ldxdw d r o) (charge M)))
+      (sym (ldx-spec prog sys st d r o c p ∙ ld-shape st d A
+            ∙ ap (λ x. lg st d x (off8 st.mem.input A) (off8 st.mem.heap A) (off8 st.mem.rodata A)) (fits-off st.mem.stack M.st R.1.1.1.1.1.0 A a e)
+            ∙ ap (λ x. lg st d (ifb (fits M.st a) (Option-some-con (a - M.st.0)) Option-none-con) x (off8 st.mem.heap A) (off8 st.mem.rodata A))
+                 (fits-off st.mem.input M.inp R.1.1.1.1.1.1.1 A a e)
+            ∙ ap (λ x. lg st d (ifb (fits M.st a) (Option-some-con (a - M.st.0)) Option-none-con) (ifb (fits M.inp a) (Option-some-con (a - M.inp.0)) Option-none-con) x (off8 st.mem.rodata A))
+                 (fits-off st.mem.heap M.hp R.1.1.1.1.1.1.0 A a e)
+            ∙ ap (λ x. lg st d (ifb (fits M.st a) (Option-some-con (a - M.st.0)) Option-none-con) (ifb (fits M.inp a) (Option-some-con (a - M.inp.0)) Option-none-con)
+                              (ifb (fits M.hp a) (Option-some-con (a - M.hp.0)) Option-none-con) x)
+                 (fits-off st.mem.rodata M.ro R.1.1.1.1.0 A a e)))
+      (ldx-gen st M R d a hd hc (fits M.st a) (fits M.inp a) (fits M.hp a) (fits M.ro a))
+
+-- The region after an 8-byte store of V (val V = v) at offset k, against the model's wr8.
+st-rel : (rg : MemRegion) (m : RegionM) → RegionRel rg m → (k : ℕ) (V : UInt64) (v : ℕ) → val V ≡ v → k + 8 ≤ len m.1.0
+    → RegionRel (MemRegion-mk rg.vaddr (write_bytes_le rg.data' k MemWidth-b8-con V) rg.writable) (m.0, (wr8 m.1.0 k v, m.1.1))
+st-rel rg m rel k V v eV hb = rel-store rg m rel k V hb (wr8 m.1.0 k v) (wr8-len m.1.0 k v) (λ j h. wr8-out m.1.0 k v j h)
+    (λ i h. wr8-in m.1.0 k v i h hb ∙ ap (λ z. (z / 2 ^ (8 * i)) % 2 ^ 8) (sym eV))
+
+abbrev sg : VmState → UInt64 → Option ℕ → Option ℕ → Option ℕ → Bool → Bool → Bool → StepOutcome
+sg st V x1 x2 x3 w1 w2 w3 = stk st (sel x1 (sel x2 (sel x3 Option-none-con (λ k. wbr w3 (set-heap st.mem k V)))
+    (λ k. wbr w2 (set-input st.mem k V))) (λ k. wbr w1 (set-stack st.mem k V)))
+
+st-shape : (st : VmState) (A V : UInt64)
+    → stk st (GuestMem-store st.mem MemWidth-b8-con A V)
+      ≡ sg st V (off8 st.mem.stack A) (off8 st.mem.input A) (off8 st.mem.heap A) st.mem.stack.writable st.mem.input.writable st.mem.heap.writable
+st-shape st A V = ap (stk st) (store8-shape st.mem A V)
+
+stx-gen : (st : VmState) (M : MState) (R : SRel st M) → 0 < M.cu → (V : UInt64) (v a : ℕ) → val V ≡ v
+    → (f1 f2 f3 w1 w2 w3 : Bool)
+    → (f1 ≡ true → (a - M.st.0) + 8 ≤ len M.st.1.0) → (f2 ≡ true → (a - M.inp.0) + 8 ≤ len M.inp.1.0)
+    → (f3 ≡ true → (a - M.hp.0) + 8 ≤ len M.hp.1.0)
+    → OutRel (sg st V (ifb f1 (Option-some-con (a - M.st.0)) Option-none-con) (ifb f2 (Option-some-con (a - M.inp.0)) Option-none-con)
+                     (ifb f3 (Option-some-con (a - M.hp.0)) Option-none-con) w1 w2 w3)
+             (ifb f1 (ifb w1 (mcont (record { regs = M.regs; pc = M.pc + 1; cu = M.cu - 1; ro = M.ro; st = wreg M.st a v; hp = M.hp; inp = M.inp })) (mhalt ExitCode-access_violation-con (charge M)))
+             (ifb f2 (ifb w2 (mcont (record { regs = M.regs; pc = M.pc + 1; cu = M.cu - 1; ro = M.ro; st = M.st; hp = M.hp; inp = wreg M.inp a v })) (mhalt ExitCode-access_violation-con (charge M)))
+             (ifb f3 (ifb w3 (mcont (record { regs = M.regs; pc = M.pc + 1; cu = M.cu - 1; ro = M.ro; st = M.st; hp = wreg M.hp a v; inp = M.inp })) (mhalt ExitCode-access_violation-con (charge M))) (mhalt ExitCode-access_violation-con (charge M)))))
+stx-gen st M R hc V v a eV true f2 f3 true w2 w3 h1 h2 h3 =
+    ( R.0 , ( next-pc st M R , ( (state-charge st M.regs M.pc M.cu M.ro M.st M.hp M.inp R hc).1.1.0 , ( R.1.1.1.0 , ( R.1.1.1.1.0
+    , ( st-rel st.mem.stack M.st R.1.1.1.1.1.0 (a - M.st.0) V v eV (h1 refl) , R.1.1.1.1.1.1 ) ) ) ) ) )
+stx-gen st M R hc V v a eV true f2 f3 false w2 w3 h1 h2 h3 = av-leaf st M R hc
+stx-gen st M R hc V v a eV false true f3 w1 true w3 h1 h2 h3 =
+    ( R.0 , ( next-pc st M R , ( (state-charge st M.regs M.pc M.cu M.ro M.st M.hp M.inp R hc).1.1.0 , ( R.1.1.1.0 , ( R.1.1.1.1.0
+    , ( R.1.1.1.1.1.0 , ( R.1.1.1.1.1.1.0 , st-rel st.mem.input M.inp R.1.1.1.1.1.1.1 (a - M.inp.0) V v eV (h2 refl) ) ) ) ) ) ) )
+stx-gen st M R hc V v a eV false true f3 w1 false w3 h1 h2 h3 = av-leaf st M R hc
+stx-gen st M R hc V v a eV false false true w1 w2 true h1 h2 h3 =
+    ( R.0 , ( next-pc st M R , ( (state-charge st M.regs M.pc M.cu M.ro M.st M.hp M.inp R hc).1.1.0 , ( R.1.1.1.0 , ( R.1.1.1.1.0
+    , ( R.1.1.1.1.1.0 , ( st-rel st.mem.heap M.hp R.1.1.1.1.1.1.0 (a - M.hp.0) V v eV (h3 refl) , R.1.1.1.1.1.1.1 ) ) ) ) ) ) )
+stx-gen st M R hc V v a eV false false true w1 w2 false h1 h2 h3 = av-leaf st M R hc
+stx-gen st M R hc V v a eV false false false w1 w2 w3 h1 h2 h3 = av-leaf st M R hc
+
+-- stxdw: under the relation, with the cu and pc tests passed, the spec's step and the model's exec agree:
+-- the first region (stack, input, heap) whose 8 bytes fit decides; it is written (exactly those 8 bytes,
+-- little-endian) if writable, else an access violation; no fitting region (rodata is never written) is
+-- an access violation.
+pub stx-ok : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (d r o : ℕ)
+    → SRel st M → d < 11 → r < 11 → o < 2 ^ 16
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false → 0 < M.cu
+    → OutRel (step-body (v3p prog) sys st (Option-some-con (enc (stxdw d r o)))) (exec (stxdw d r o) (charge M))
+stx-ok prog sys st M d r o R hd hr ho c p hc =
+    let a = (at M.regs d + sx16 o) % 2 ^ 64 in
+    let A = maddr st d o in
+    let e = addr-val st M R d o hd ho in
+    let v = at M.regs r in
+    subst (λ q. OutRel q (exec (stxdw d r o) (charge M)))
+      (sym (stx-spec prog sys st d r o c p ∙ st-shape st A (aget st.regs (u8v (UInt8-of_nat r)))
+            ∙ ap (λ x. sg st (aget st.regs (u8v (UInt8-of_nat r))) x (off8 st.mem.input A) (off8 st.mem.heap A) st.mem.stack.writable st.mem.input.writable st.mem.heap.writable)
+                 (fits-off st.mem.stack M.st R.1.1.1.1.1.0 A a e)
+            ∙ ap (λ x. sg st (aget st.regs (u8v (UInt8-of_nat r))) (ifb (fits M.st a) (Option-some-con (a - M.st.0)) Option-none-con) x (off8 st.mem.heap A) st.mem.stack.writable st.mem.input.writable st.mem.heap.writable)
+                 (fits-off st.mem.input M.inp R.1.1.1.1.1.1.1 A a e)
+            ∙ ap (λ x. sg st (aget st.regs (u8v (UInt8-of_nat r))) (ifb (fits M.st a) (Option-some-con (a - M.st.0)) Option-none-con) (ifb (fits M.inp a) (Option-some-con (a - M.inp.0)) Option-none-con) x
+                              st.mem.stack.writable st.mem.input.writable st.mem.heap.writable)
+                 (fits-off st.mem.heap M.hp R.1.1.1.1.1.1.0 A a e)
+            ∙ ap (λ w. sg st (aget st.regs (u8v (UInt8-of_nat r))) (ifb (fits M.st a) (Option-some-con (a - M.st.0)) Option-none-con) (ifb (fits M.inp a) (Option-some-con (a - M.inp.0)) Option-none-con)
+                              (ifb (fits M.hp a) (Option-some-con (a - M.hp.0)) Option-none-con) w st.mem.input.writable st.mem.heap.writable)
+                 R.1.1.1.1.1.0.1.0
+            ∙ ap (λ w. sg st (aget st.regs (u8v (UInt8-of_nat r))) (ifb (fits M.st a) (Option-some-con (a - M.st.0)) Option-none-con) (ifb (fits M.inp a) (Option-some-con (a - M.inp.0)) Option-none-con)
+                              (ifb (fits M.hp a) (Option-some-con (a - M.hp.0)) Option-none-con) M.st.1.1 w st.mem.heap.writable)
+                 R.1.1.1.1.1.1.1.1.0
+            ∙ ap (λ w. sg st (aget st.regs (u8v (UInt8-of_nat r))) (ifb (fits M.st a) (Option-some-con (a - M.st.0)) Option-none-con) (ifb (fits M.inp a) (Option-some-con (a - M.inp.0)) Option-none-con)
+                              (ifb (fits M.hp a) (Option-some-con (a - M.hp.0)) Option-none-con) M.st.1.1 M.inp.1.1 w)
+                 R.1.1.1.1.1.1.0.1.0))
+      (stx-gen st M R hc (aget st.regs (u8v (UInt8-of_nat r))) v a (get-reg st M R r hr) (fits M.st a) (fits M.inp a) (fits M.hp a) M.st.1.1 M.inp.1.1 M.hp.1.1
+         (fits-bound M.st a) (fits-bound M.inp a) (fits-bound M.hp a))

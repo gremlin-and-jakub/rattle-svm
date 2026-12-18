@@ -1,0 +1,135 @@
+-- One step of the spike: for a v3 program whose instruction table is the encoding of the model program
+-- P, and related states, the spec's stepInsn and the model's mstep give related outcomes, including
+-- out of compute (signed cu <= 0), execution overrun and access violations, each on the exact state.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Logic use ◌⊎◌, inl, inr
+from std.List use List
+from ml.Base.Data use Bool, false, true
+from ml.Base.Nat use Nat-ble
+from ml.Base.NatLaws use ble_of_le
+from ml.Init.Prelude use Option-some-con, Array-size, Nat-dec_le
+from ml.Init.Data.SInt.Basic use Int64-dec_le, Int64-of_nat
+from ml.LeanSvmJit.Sbpf use VerifiedProgram, Version-v3-con
+from ml.LeanSvmJit.SbpfSem use step_insn, SyscallHandler, VmState, StepOutcome, StepOutcome-halt-con, ExitCode-ok-con, ExitCode-out_of_compute-con, ExitCode-execution_overrun-con
+from Binding.Region use ite-true, ite-false, ble-false
+from Binding.State use cu-test-zero, cu-test-neg, cu-test-pos, state-charge
+from Binding.Step use v3p, chg, lookup, step-v3, step-at, exit-spec
+from Binding.StepBody use step-body
+from Binding.Model use MState, MInsn, MOut, mhalt, exec, charge, enc, WF, mstep, slot, plen, eqb, leb, orb, ifb, addi, addr, subi, subr, movi, movr, ja, jeqi, jeqr, jnei, jner, ldxdw, stxdw, exit
+from Binding.StepRel use SRel, OutRel, addi-ok, addr-ok, subi-ok, subr-ok, movi-ok, movr-ok, ja-ok, jeqi-ok, jeqr-ok, jnei-ok, jner-ok
+from Binding.MemStep use ldx-ok, stx-ok
+from Binding.Mem use leb-ble
+from Binding.State use ltdec
+
+-- exit with no call frames (the relation requires none): halt ok on the charged state.
+pub exit-ok : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) → SRel st M
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false → 0 < M.cu
+    → OutRel (step-body (v3p prog) sys st (Option-some-con (enc exit))) (exec exit (charge M))
+exit-ok prog sys st M R c p hc =
+    subst (λ q. OutRel q (exec exit (charge M))) (sym (exit-spec prog sys st c p R.1.1.1.0))
+      (refl, state-charge st M.regs M.pc M.cu M.ro M.st M.hp M.inp R hc)
+
+-- Every one of the 14 forms, with its decoded field bounds.
+pub exec-ok : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (ins : MInsn) → WF ins → SRel st M
+    → (Int64-dec_le st.cu (Int64-of_nat 0)).decide ≡ false → Nat-ble prog.num_slots st.pc ≡ false → 0 < M.cu
+    → OutRel (step-body (v3p prog) sys st (Option-some-con (enc ins))) (exec ins (charge M))
+exec-ok prog sys st M (addi d i) w R c p hc = addi-ok prog sys st M d i R w.0 w.1 c p hc
+exec-ok prog sys st M (addr d r) w R c p hc = addr-ok prog sys st M d r R w.0 w.1 c p hc
+exec-ok prog sys st M (subi d i) w R c p hc = subi-ok prog sys st M d i R w.0 w.1 c p hc
+exec-ok prog sys st M (subr d r) w R c p hc = subr-ok prog sys st M d r R w.0 w.1 c p hc
+exec-ok prog sys st M (movi d i) w R c p hc = movi-ok prog sys st M d i R w.0 w.1 c p hc
+exec-ok prog sys st M (movr d r) w R c p hc = movr-ok prog sys st M d r R w.0 w.1 c p hc
+exec-ok prog sys st M (ja o) w R c p hc = ja-ok prog sys st M o R w c p hc
+exec-ok prog sys st M (jeqi d o i) w R c p hc = jeqi-ok prog sys st M d o i R w.0 w.1.0 w.1.1 c p hc
+exec-ok prog sys st M (jeqr d r o) w R c p hc = jeqr-ok prog sys st M d r o R w.0 w.1.0 w.1.1 c p hc
+exec-ok prog sys st M (jnei d o i) w R c p hc = jnei-ok prog sys st M d o i R w.0 w.1.0 w.1.1 c p hc
+exec-ok prog sys st M (jner d r o) w R c p hc = jner-ok prog sys st M d r o R w.0 w.1.0 w.1.1 c p hc
+exec-ok prog sys st M (ldxdw d r o) w R c p hc = ldx-ok prog sys st M d r o R w.0 w.1.0 w.1.1 c p hc
+exec-ok prog sys st M (stxdw d r o) w R c p hc = stx-ok prog sys st M d r o R w.0 w.1.0 w.1.1 c p hc
+exec-ok prog sys st M exit w R c p hc = exit-ok prog sys st M R c p hc
+
+fin : (o o' : StepOutcome) (m m' : MOut) → o ≡ o' → m ≡ m' → OutRel o' m' → OutRel o m
+fin o o' m m' eo em r = subst (λ q. OutRel q m) (sym eo) (subst (λ z. OutRel o' z) (sym em) r)
+
+eqb-z : (x : ℕ) → 0 < x → eqb x 0 ≡ false
+eqb-z zero h = absurd omega
+eqb-z (suc x) h = refl
+
+dbl-hi : (x : ℕ) → 2 ^ 63 ≤ x → 2 ^ 64 ≤ 2 * x
+dbl-hi x h = omega
+
+dbl-lo : (x : ℕ) → x < 2 ^ 63 → 2 * x < 2 ^ 64
+dbl-lo x h = omega
+
+zero-of : (x : ℕ) → x ≤ 0 → x ≡ 0
+zero-of x h = omega
+
+pos63 : (x : ℕ) → 2 ^ 63 ≤ x → 0 < x
+pos63 x h = omega
+
+-- The program assumptions: the spec's table at every slot below plen P holds the encoding of the
+-- model's instruction there, whose fields are within the decoder's bounds.
+abbrev pub Encodes : VerifiedProgram → List MInsn → Type 0
+Encodes prog P = (prog.num_slots ≡ plen P)
+    × ((k : ℕ) → k < plen P → (lookup prog k ≡ Option-some-con (enc (slot P k))) × WF (slot P k))
+
+ltdec0 : (x : ℕ) → (0 < x) ⊎ (x ≤ 0)
+ltdec0 zero = inr omega
+ltdec0 (suc x) = inl omega
+
+-- cu = 0: out of compute, state unchanged, on both sides.
+case-zero : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (P : List MInsn) → Encodes prog P → SRel st M → M.cu ≡ 0 → OutRel (step_insn (v3p prog) sys st) (mstep P M)
+case-zero prog sys st M P E R e0 =
+    fin _ (StepOutcome-halt-con ExitCode-out_of_compute-con st) _ (mhalt ExitCode-out_of_compute-con M)
+      (ite-true _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ (cu-test-zero st.cu.to_u_int64 (R.1.1.0 ∙ e0)))
+      (ap (λ x. ifb (orb (eqb x 0) (leb (2 ^ 63) x)) (mhalt ExitCode-out_of_compute-con M) (ifb (leb (plen P) M.pc) (mhalt ExitCode-execution_overrun-con M) (exec (slot P M.pc) (charge M)))) e0)
+      (refl, R)
+
+-- cu bits at or above 2^63 (a negative signed cu): out of compute, state unchanged.
+case-neg : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (P : List MInsn) → Encodes prog P → SRel st M → 2 ^ 63 ≤ M.cu → OutRel (step_insn (v3p prog) sys st) (mstep P M)
+case-neg prog sys st M P E R h =
+    fin _ (StepOutcome-halt-con ExitCode-out_of_compute-con st) _ (mhalt ExitCode-out_of_compute-con M)
+      (ite-true _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ (cu-test-neg st.cu.to_u_int64 (subst (λ z. 2 ^ 64 ≤ 2 * z) (sym R.1.1.0) (dbl-hi M.cu h))))
+      (ap (λ b. ifb (orb b (leb (2 ^ 63) M.cu)) (mhalt ExitCode-out_of_compute-con M) (ifb (leb (plen P) M.pc) (mhalt ExitCode-execution_overrun-con M) (exec (slot P M.pc) (charge M)))) (eqb-z M.cu (pos63 M.cu h)) ∙ ap (λ b. ifb (orb false b) (mhalt ExitCode-out_of_compute-con M) (ifb (leb (plen P) M.pc) (mhalt ExitCode-execution_overrun-con M) (exec (slot P M.pc) (charge M)))) (leb-ble (2 ^ 63) M.cu ∙ ble_of_le {a = 2 ^ 63} {b = M.cu} h))
+      (refl, R)
+
+-- Positive cu, pc at or past the program's slots: execution overrun, state unchanged.
+case-over : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (P : List MInsn) → Encodes prog P → SRel st M → 0 < M.cu → M.cu < 2 ^ 63 → plen P ≤ M.pc → OutRel (step_insn (v3p prog) sys st) (mstep P M)
+case-over prog sys st M P E R hpos hlt h =
+    fin _ (StepOutcome-halt-con ExitCode-execution_overrun-con st) _ (mhalt ExitCode-execution_overrun-con M)
+      (ite-false _ (Int64-dec_le st.cu (Int64-of_nat 0)) _ _ (cu-test-pos st.cu.to_u_int64 (subst (λ z. 0 < z) (sym R.1.1.0) hpos) (subst (λ z. 2 * z < 2 ^ 64) (sym R.1.1.0) (dbl-lo M.cu hlt)))
+       ∙ ite-true _ (Nat-dec_le prog.num_slots st.pc) _ _ (ap (λ n. Nat-ble n st.pc) E.0 ∙ ap (Nat-ble (plen P)) R.1.0 ∙ ble_of_le {a = plen P} {b = M.pc} h))
+      (ap (λ b. ifb (orb b (leb (2 ^ 63) M.cu)) (mhalt ExitCode-out_of_compute-con M) (ifb (leb (plen P) M.pc) (mhalt ExitCode-execution_overrun-con M) (exec (slot P M.pc) (charge M)))) (eqb-z M.cu hpos) ∙ ap (λ b. ifb (orb false b) (mhalt ExitCode-out_of_compute-con M) (ifb (leb (plen P) M.pc) (mhalt ExitCode-execution_overrun-con M) (exec (slot P M.pc) (charge M)))) (leb-ble (2 ^ 63) M.cu ∙ ble-false (2 ^ 63) M.cu hlt)
+       ∙ ap (λ b. ifb b (mhalt ExitCode-execution_overrun-con M) (exec (slot P M.pc) (charge M))) (leb-ble (plen P) M.pc ∙ ble_of_le {a = plen P} {b = M.pc} h))
+      (refl, R)
+
+-- Positive cu, pc inside the program: the looked-up instruction runs on the charged state.
+case-run : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (P : List MInsn) → Encodes prog P → SRel st M → 0 < M.cu → M.cu < 2 ^ 63 → M.pc < plen P → OutRel (step_insn (v3p prog) sys st) (mstep P M)
+case-run prog sys st M P E R hpos hlt h =
+    fin _ (step-body (v3p prog) sys st (Option-some-con (enc (slot P M.pc)))) _ (exec (slot P M.pc) (charge M))
+      (step-at (v3p prog) sys st (enc (slot P M.pc)) (ap (lookup prog) R.1.0 ∙ (E.1 M.pc h).0))
+      (ap (λ b. ifb (orb b (leb (2 ^ 63) M.cu)) (mhalt ExitCode-out_of_compute-con M) (ifb (leb (plen P) M.pc) (mhalt ExitCode-execution_overrun-con M) (exec (slot P M.pc) (charge M)))) (eqb-z M.cu hpos) ∙ ap (λ b. ifb (orb false b) (mhalt ExitCode-out_of_compute-con M) (ifb (leb (plen P) M.pc) (mhalt ExitCode-execution_overrun-con M) (exec (slot P M.pc) (charge M)))) (leb-ble (2 ^ 63) M.cu ∙ ble-false (2 ^ 63) M.cu hlt)
+       ∙ ap (λ b. ifb b (mhalt ExitCode-execution_overrun-con M) (exec (slot P M.pc) (charge M))) (leb-ble (plen P) M.pc ∙ ble-false (plen P) M.pc h))
+      (exec-ok prog sys st M (slot P M.pc) (E.1 M.pc h).1 R (cu-test-pos st.cu.to_u_int64 (subst (λ z. 0 < z) (sym R.1.1.0) hpos) (subst (λ z. 2 * z < 2 ^ 64) (sym R.1.1.0) (dbl-lo M.cu hlt)))
+         (ap (λ n. Nat-ble n st.pc) E.0 ∙ ap (Nat-ble (plen P)) R.1.0 ∙ ble-false (plen P) M.pc h) hpos)
+
+-- One step: for a v3 program encoding P and related states, stepInsn and mstep give related outcomes.
+pub step-ok : (prog : VerifiedProgram) (sys : SyscallHandler) (st : VmState) (M : MState) (P : List MInsn)
+    → prog.version ≡ Version-v3-con → Encodes prog P → SRel st M
+    → OutRel (step_insn prog sys st) (mstep P M)
+step-ok prog sys st M P ev E R =
+    subst (λ q. OutRel q (mstep P M)) (sym (step-v3 prog sys st ev)) (go1 (ltdec0 M.cu))
+  where
+    go1 : (0 < M.cu) ⊎ (M.cu ≤ 0) → OutRel (step_insn (v3p prog) sys st) (mstep P M)
+    go1 (inr h) = case-zero prog sys st M P E R (zero-of M.cu h)
+    go1 (inl hpos) = go2 (ltdec M.cu (2 ^ 63))
+      where
+        go2 : (M.cu < 2 ^ 63) ⊎ (2 ^ 63 ≤ M.cu) → OutRel (step_insn (v3p prog) sys st) (mstep P M)
+        go2 (inr h) = case-neg prog sys st M P E R h
+        go2 (inl hlt) = go3 (ltdec M.pc (plen P))
+          where
+            go3 : (M.pc < plen P) ⊎ (plen P ≤ M.pc) → OutRel (step_insn (v3p prog) sys st) (mstep P M)
+            go3 (inl h) = case-run prog sys st M P E R hpos hlt h
+            go3 (inr h) = case-over prog sys st M P E R hpos hlt h

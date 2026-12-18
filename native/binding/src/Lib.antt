@@ -14,3 +14,7 @@ pub mod Ints
 pub mod Model
 pub mod StepRel
 pub mod Jcc
+pub mod Wr8
+pub mod Mem
+pub mod MemStep
+pub mod OneStep
