@@ -12,7 +12,7 @@ check from clean, with `vendor/rattle` at its pin and AnTT's release build:
 
 These are AnTT binding results. [P0-03](../../board/README.md) requires a real Rattle function with a contract referring to these definitions. Verify the bootstrap status on the build rig. Keep allowed and reached axioms separate.
 
-## What is proved (Rattle 3237c14; `antt check --no-cache src`: 178 of 178, about 1.3 s)
+## What is proved (Rattle 3237c14; `antt check --no-cache src`: 182 of 182, about 1.3–1.7 s)
 
 | Lemma | Plain language | Axioms it rests on |
 |---|---|---|
@@ -36,6 +36,7 @@ These are AnTT binding results. [P0-03](../../board/README.md) requires a real R
 | `offset-some`, `offset-below`, `offset-over` (Region) | the spec's `offsetOf r vaddr len`: some (vaddr - base) when base ≤ vaddr and it fits; none below the start; none past the end | lem |
 | `load8-stack/input/heap/rodata/none` (Region) | ldxdw's load takes the first region of stack, input, heap, rodata whose offsetOf succeeds, and fails if none does | lem |
 | `store8-stack/input/heap`, `store8-*-ro`, `store8-none` (Region) | stxdw's store: the first of stack, input, heap containing the span decides; writable → written there; read-only → fails at once (no fall-through); none (incl. rodata-only) → fails | lem |
+| `load8-oob`, `store8-oob` (Region) | if every region misses the 8 bytes (below its start or past its end), ldxdw's load and stxdw's store both fail | lem |
 | `stack-store-ok`, `stack-store-load` (Region) | on a writable stack, an in-range 8-byte store succeeds and a load at the same address then returns the stored word | lem |
 | `write8-size` (Store) | the spec's 8-byte store `writeBytesLE b off .b8 v` (stxdw) keeps the array size | lem |
 | `write8-outside` (Store) | that store leaves every byte outside [off, off+8) unchanged, in range or not | lem |

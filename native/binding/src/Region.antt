@@ -18,6 +18,7 @@ from Binding.Alu use val, val-lt, sub64-val
 from Binding.Bytes use bsize
 from Binding.Store use write8-size, store-load
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Logic use ◌⊎◌, inl, inr
 use native.Nat as L
 
 -- A translated `ite` takes its branch from the decision procedure's Boolean.
@@ -265,3 +266,21 @@ stack-store-load m vaddr v h1 h2 =
         (offset-some (set-stack m o v).stack vaddr (UInt64-of_nat 8) h1
             (le-rw (o + 8) _ _ h2 (sym (write8-size m.stack.data' o v))))
     ∙ ap Option-some-con (store-load m.stack.data' o v h2)
+
+-- One region misses the 8 bytes at vaddr: they start below it, or run past its end.
+abbrev pub Misses : MemRegion → UInt64 → Type 0
+Misses r vaddr = (val vaddr < val r.vaddr) ⊎ ((val r.vaddr ≤ val vaddr) × (bsize r.data' < (val vaddr - val r.vaddr) + 8))
+
+misses-none : (r : MemRegion) (vaddr : UInt64) → Misses r vaddr → off8 r vaddr ≡ Option-none-con
+misses-none r vaddr (inl h) = offset-below r vaddr (UInt64-of_nat 8) h
+misses-none r vaddr (inr h) = offset-over r vaddr (UInt64-of_nat 8) h.0 h.1
+
+-- Bounds failure, end to end: if every region misses the 8 bytes at vaddr, ldxdw's load fails
+-- and stxdw's store fails.
+pub load8-oob : (m : GuestMem) (vaddr : UInt64) → Misses m.stack vaddr → Misses m.input vaddr
+    → Misses m.heap vaddr → Misses m.rodata vaddr → GuestMem-load m MemWidth-b8-con vaddr ≡ Option-none-con
+load8-oob m vaddr a b c d = load8-none m vaddr (misses-none m.stack vaddr a) (misses-none m.input vaddr b) (misses-none m.heap vaddr c) (misses-none m.rodata vaddr d)
+
+pub store8-oob : (m : GuestMem) (vaddr v : UInt64) → Misses m.stack vaddr → Misses m.input vaddr
+    → Misses m.heap vaddr → GuestMem-store m MemWidth-b8-con vaddr v ≡ Option-none-con
+store8-oob m vaddr v a b c = store8-none m vaddr v (misses-none m.stack vaddr a) (misses-none m.input vaddr b) (misses-none m.heap vaddr c)
