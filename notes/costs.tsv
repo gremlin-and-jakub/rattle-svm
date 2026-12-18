@@ -19,3 +19,5 @@
 2026-12-19	binding-word	0	3237c14	5	3	20	1.2	UInt64-ext via El-prop and is_prop→PathP (reusable for every record with a proof field), ofNat bridges, add64-word: the lemma the Rattle add64 contract will cite
 2026-12-19	binding-word-reuse	0	3237c14	0	1	8	1.25	Review pointed to UInt64-to_nat-inj in the translation; swapped it in for my hand proof of UInt64-ext; same axioms (lem), same check time; playbook entry on searching translated lemma files first
 2026-12-19	v3-census	0	3237c14	0	1	20	n/a	Reproduced the Firedancer v3 census (0 of 126 rows eligible), recorded runner observations and a separate comparison plan; non-proof work
+2026-12-19	baseline	0	3237c14	0	1	25	n/a	P0-01: smoke 184 s, exprc build and run, x86 model 232 s plus no-cache AnTT recheck; bootstrap 101 min in background, exit code not captured; non-proof work
+2026-12-19	add64-contract	0	3237c14	1	9	70	136	P0-03: first Rattle contract against translated evalAlu64 (outside Bazel module, ml and Binding mounted); 9 dev or build runs incl. 4 refused for layout, naming and constructor-import errors and 1 output-path clash; 3 negative controls; clean build 136 s at 2025c6b
