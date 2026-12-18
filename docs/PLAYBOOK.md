@@ -29,6 +29,7 @@ Nothing yet.
 
 ## sBPF specifics
 
+- lean-svm-jit at `ec0f91e` builds with a plain `lake build` in about 2.5 minutes on this host; no dependencies are fetched. Its spec files (`LeanSvmJit/Sbpf.lean`, `SbpfSem.lean`) use core Lean only, with no `partial`, `unsafe` or `extern` definitions.
 - solana-sbpf 0.27.0 meters before it checks for overrun: at each step, fail with exceeded-max-instructions if due ≥ meter, then charge one, then fail with overrun if `pc*8 ≥ len`. Details and line references in `notes/spike-semantics.md`.
 
 ## The referee and fixtures

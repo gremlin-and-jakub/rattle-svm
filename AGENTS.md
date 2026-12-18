@@ -31,15 +31,33 @@ Progress of the loop itself is what `tools/loop-report.sh` says: the agent time 
 
 Every session:
 
-1. Read `notes/STATE.md` and `docs/PLAYBOOK.md`. Run `tools/check-rattle-upstream.sh`, `referee/score.sh` and `tools/loop-report.sh`.
-2. Pick the next step: an unfinished step of the current phase; otherwise the lowest unfinished suite on the ladder; within a suite, the largest group of failures with a common cause.
-3. Work in small steps. State each theorem in plain language before proving it.
-4. Check from clean. Run `referee/score.sh --ratchet`.
-5. Leave something behind (the compounding rule, below). Add a row to `notes/costs.tsv`.
-6. Commit and push (rules below).
-7. Before stopping: update `notes/STATE.md`, append to `notes/journal.md`, push.
+1. Pull the latest `main`. Read `notes/STATE.md` and `docs/PLAYBOOK.md`. Run `tools/state-check.sh`, `tools/tickets.sh`, `tools/check-rattle-upstream.sh`, `referee/score.sh` and `tools/loop-report.sh`.
+2. If the state is stale, fix that first (below).
+3. Pick the next step and claim its ticket (below): an unfinished step of the current phase; otherwise the lowest unfinished suite on the ladder; within a suite, the largest group of failures with a common cause.
+4. Work in small steps. State each theorem in plain language before proving it.
+5. Check from clean. Run `referee/score.sh --ratchet`.
+6. Leave something behind (the compounding rule, below). Add a row to `notes/costs.tsv`.
+7. Commit and push (rules below). Update `notes/STATE.md` in the same push whenever the position changed, so a session that ends without warning leaves it close to right.
+8. Before stopping: update `notes/STATE.md`, append to `notes/journal.md`, close or release your ticket, push.
 
 Run anything that takes more than a few minutes in the background with output to `notes/logs/`, and check on it instead of waiting.
+
+### Stale state
+
+`notes/STATE.md` is only as current as the last session left it, and a session can end without warning. `tools/state-check.sh` reports how many commits have landed since it was last updated.
+
+When the state file and the repository disagree, the repository is right. Rebuild `notes/STATE.md` from `git log`, the journal, the tickets and the scoreboard before doing anything else, and note in the journal that the previous session ended without updating it. Do not continue from a state file you have not checked.
+
+What lives only on a machine is not in the repository: the built Rattle, the fixtures and the result files. On a machine without them, the scoreboard reads "not run". That is correct for that machine. The accepted floor is in `referee/ratchet.tsv` and the last scoreboard is in the state file. Rebuild before claiming any result.
+
+### Tickets
+
+Work is claimed before it is started, so two agents never do the same thing. The rules are in `tickets/README.md`. In short:
+
+- One file per ticket in `tickets/`. `tools/tickets.sh` lists them and flags stale claims.
+- To claim: pull, set the ticket's status, owner, date and branch, commit that file alone as `ticket: claim <name>`, and push at once. If the push is rejected, someone claimed first: pull and choose again.
+- If no ticket exists for the step you chose, write one, then claim it.
+- When you finish or give up, set the status to `done` or `abandoned` with a line saying why, in the same push as the work.
 
 ### The compounding rule
 
@@ -100,7 +118,9 @@ referee/           Host check, scoreboard, ratchet. PROTECTED.
 native/            Rattle implementation and proofs. Normal work happens here.
 harness/           Fixture driver for the implementation.
 ledger/TRUST.md    Every assumption the results rest on.
-docs/              DESIGN.md, LOOP.md, and PLAYBOOK.md (what agents have learned).
+tickets/           One file per piece of work, with who has claimed it.
+docs/              DESIGN.md, LOOP.md, PLAYBOOK.md (what agents have learned), OWNER.md (the owner's jobs).
+CONTRIBUTING.md    What an outside contribution must contain and how it is judged.
 notes/             STATE.md, journal.md, costs.tsv, upgrade log, logs, spec proposals.
 patches/rattle/    Local patches to the active Rattle commit.
 tools/             Helper scripts.
@@ -120,6 +140,8 @@ tools/check-rattle-upstream.sh         # active Rattle commit, the checkout's co
 referee/score.sh                       # scoreboard
 referee/score.sh --ratchet             # fails if any metric is worse than the recorded floor
 tools/loop-report.sh                   # cost per proof obligation over time
+tools/state-check.sh                   # is notes/STATE.md behind the repository?
+tools/tickets.sh                       # tickets, who holds them, and stale claims
 ```
 
 From Rattle's docs, as read on 2026-12-18:
@@ -195,9 +217,16 @@ Stop conditions. Write up, push and stop if:
 
 Commit all work to this repository and push it to `origin`.
 
+**Merge mode: solo.** The owner changes this line. `docs/OWNER.md` explains the two modes.
+
+- In **solo** mode, push to `main`.
+- In **open** mode, `main` takes changes only through pull requests. Work on a branch named `ticket/<ticket-name>`, push the branch, and ask the owner to open and merge the pull request. Never merge your own work.
+
+In both modes:
+
 - Commit small and often, with messages that say what changed and why. Push after each completed step and before stopping.
-- Work on `main` unless the owner says otherwise. Never force-push or rewrite pushed history.
-- Changes to protected paths (`PINS`, `spec/`, `fixtures/`, `referee/`) go in their own commits, with a message starting `protected:`, and are listed in `notes/STATE.md` for the owner to review. You may add to the referee, for example the runner that produces result files, and you may add the specification's translation and its reproduction commands to `spec/`. You may not loosen a check, change a target or edit the ratchet by hand. `PINS` changes only through the procedures in this file.
+- Never force-push or rewrite pushed history.
+- Changes to protected paths (`PINS`, `spec/`, `fixtures/`, `referee/`) go in their own commits, with a message starting `protected:`, and are listed in `notes/STATE.md` for the owner to review. You may add to the referee, for example the runner that produces result files, and you may add the specification's translation and its reproduction commands to `spec/`. You may not loosen a check, change a target or edit the ratchet by hand. Raise the ratchet with `referee/score.sh --update-ratchet` after a clean referee run; it refuses to lower the floor. `--lower-ratchet` is the owner's, never yours. `PINS` changes only through the procedures in this file.
 - Never commit: anything under `vendor/`; AGPL-licensed material or anything translated from it; fixtures; build output; files over about 1 MB; secrets, tokens, keys or `.env` files; logs that show usernames, home paths, hostnames or network addresses.
 - When you bring in code or definitions from an Apache-2.0 project, keep its notices and record the project, commit and affected files in `NOTICE`.
 - If a push is rejected for lack of access, stop and tell the owner. Do not work around it.
@@ -219,10 +248,24 @@ Commit all work to this repository and push it to `origin`.
 
 A task is done when: the checker passes from clean, the ledger is current, `referee/score.sh --ratchet` holds, the cost is recorded, something reusable was left behind, and the work is pushed.
 
+## Reviewing someone else's contribution
+
+When the owner asks you to look at a branch or pull request you did not write, treat it as untrusted. `CONTRIBUTING.md` says what a contribution must contain. Do the steps in order, and do not run anything from it before step 4.
+
+1. **Sort the changed files** into: protected paths (`PINS`, `spec/`, `fixtures/`, `referee/`); build files and scripts; the ledger; contracts and theorem statements; proof bodies; everything else.
+2. **Stop and report** if it changes a protected path, adds a ledger entry, changes a build file or script without saying why, includes AGPL material, or recognises fixtures or test inputs.
+3. **Read every new or changed contract and theorem statement.** For each, write in plain language what it claims, and whether it claims less than what it replaces. Proof bodies do not need reading. Statements do.
+4. **Only then run it**, in a fresh worktree, from clean, with no cache from anywhere else. If it changes build files or scripts, run it in a virtual machine or wait for the owner's go-ahead: Rattle's checker does not defend against hostile build files.
+5. **Score it.** Proofs must check from clean under the active Rattle commit, `referee/score.sh --ratchet` must hold, and at least one metric should improve.
+6. **Report to the owner** with a recommendation and the evidence. Never merge it yourself.
+7. **After the owner merges**, pull, re-check from clean on `main`, and tell the owner whether to move the ratchet up.
+
+A contribution that passes everything still rests on a research-preview checker with known holes. Say so in the report.
+
 ## Working with other agents (from Phase 1 on)
 
-- The scoreboard writes the backlog. Each failing fixture group, open proof obligation or ledger entry is one ticket.
-- One ticket per agent, each in its own worktree and branch. No shared caches.
+- The scoreboard writes the backlog. Each failing fixture group, open proof obligation or ledger entry is one ticket, written into `tickets/`.
+- One ticket per agent, claimed first, each in its own worktree and branch. No shared caches.
 - A change merges to `main` only if the ratchet holds and at least one metric improves.
 - The referee rebuilds from clean before scoring. It never trusts a worker's build output or result files.
 - Every agent works against the same active Rattle commit. A version change is one agent's ticket, and the others wait for it.

@@ -42,6 +42,9 @@ The Asymmetric Research model is used here only as an outside oracle: built and 
 | `AGENTS.md` | Working instructions for coding agents |
 | `PINS` | Upstream commits this work is planned against |
 | `ledger/TRUST.md` | Every assumption the results will rest on |
+| `tickets/` | One file per piece of work, with who has claimed it |
+| `CONTRIBUTING.md` | What a contribution must contain and how it is judged |
+| `docs/OWNER.md` | The owner's jobs: access, merge modes, what waits for a decision |
 | `referee/` | Host check, scoreboard and ratchet. Protected |
 | `spec/`, `fixtures/` | Rules for the spec and test vectors. Protected |
 | `native/`, `harness/` | Where the Rattle implementation and test driver will go |
@@ -51,7 +54,7 @@ The Asymmetric Research model is used here only as an outside oracle: built and 
 
 ## How progress is measured
 
-`referee/score.sh` prints a scoreboard: whether every proof checks from a clean state, how many assumptions the project has added, and the pass count on each fixture suite. A ratchet records the best accepted scores, and a change that makes any of them worse is rejected. `tools/loop-report.sh` reports the cost of each proved piece over time, which is how to tell whether the loop is accelerating. `notes/STATE.md` says where the work stands.
+`referee/score.sh` prints a scoreboard: whether every proof checks from a clean state, how many assumptions the project has added, and the pass count on each fixture suite. A ratchet records the best accepted scores, and a change that makes any of them worse is rejected. `tools/loop-report.sh` reports the cost of each proved piece over time, which is how to tell whether the loop is accelerating. `notes/STATE.md` says where the work stands, and `tickets/` says who is doing what.
 
 ## The active Rattle version
 
@@ -65,6 +68,8 @@ tools/fetch-upstreams.sh           # clone pinned upstreams into vendor/ (not co
 tools/check-rattle-upstream.sh     # active Rattle commit, and whether upstream has moved
 referee/score.sh                   # print the scoreboard (everything reads "not run" today)
 tools/loop-report.sh               # cost per proved piece over time (no data yet)
+tools/tickets.sh                   # open and claimed work
+tools/state-check.sh               # is notes/STATE.md behind the repository?
 ```
 
 Rattle needs x86-64 Linux, AVX2, 32 GiB of RAM, about 100 GB of disk and several hours for its first bootstrap. See `AGENTS.md` for the Phase 0 plan.

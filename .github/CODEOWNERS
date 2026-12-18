@@ -1,6 +1,12 @@
-# Protected paths. With "Require review from Code Owners" enabled on the default
-# branch, changes to these need the owner's approval.
-/PINS       @veryvanya
-/spec/      @veryvanya
-/fixtures/  @veryvanya
-/referee/   @veryvanya
+# Paths whose changes need the owner. This takes effect when a ruleset on the default
+# branch requires review from code owners. See docs/OWNER.md.
+/PINS             @veryvanya
+/spec/            @veryvanya
+/fixtures/        @veryvanya
+/referee/         @veryvanya
+/ledger/          @veryvanya
+/AGENTS.md        @veryvanya
+/CONTRIBUTING.md  @veryvanya
+/LICENSE          @veryvanya
+/NOTICE           @veryvanya
+/.github/         @veryvanya

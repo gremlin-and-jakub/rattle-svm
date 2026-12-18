@@ -6,10 +6,11 @@ The agent updates this at the end of every session. Keep it short and current. A
 |---|---|
 | Last updated | 2026-12-18 |
 | Phase | 0 |
-| Current step | Phase 0, step 3 (bootstrap running); steps 4 and 6 next, in parallel |
+| Current step | Phase 0, step 3 (bootstrap running); step 6 next |
+| Ticket in hand | phase0-feasibility |
 | Active Rattle commit | `3237c1496bb7566637d2bacf51c67d8c984d4e56` (see `PINS`) |
 | Rattle built on this host | in progress: stage 0 done, stage 1 running (started 22:25 local) |
-| lean-svm-jit built on this host | no (fetched at its pin; toolchain `leanprover/lean4:v4.36.0`) |
+| lean-svm-jit built on this host | yes: `lake build` at its pin, 84 jobs, 0 warnings, 2 min 20 s |
 | Upstream Rattle has moved | no (checked 2026-12-18) |
 
 ## Scoreboard at last update
@@ -45,6 +46,8 @@ phase suite                  pass / total                   reference
 - Step 1: `referee/check-host.sh` passes (0 failed, 0 warnings).
 - Step 2: `tools/fetch-upstreams.sh`: rattle already at the pin, lean-svm-jit fetched at its pin.
   Also present: `ar-lean-svm` (built under an earlier brief; oracle only) and `firedancer`, both at pin.
+- Step 4: lean-svm-jit builds and its proofs check: `lake build`, 84 jobs, exit 0, no warnings (so no
+  `sorry`), no `axiom` declarations in `LeanSvmJit/`. Log in `notes/logs/` (not committed).
 - Step 3: bootstrap running in the background (`notes/logs/bootstrap.log`).
 - Step 5: exprc read; building it waits for the bootstrap.
 - Step 6 groundwork: the translator works end to end on our own small Lean file (`native/lean-route`,
@@ -55,15 +58,16 @@ phase suite                  pass / total                   reference
 
 ## Next
 
-1. Build lean-svm-jit and check its proofs (step 4): read its README's quick start and scripts first.
-2. Try translating `LeanSvmJit/Sbpf.lean` and `SbpfSem.lean` (step 6), Lean 4.36.0 against the
+1. Try translating `LeanSvmJit/Sbpf.lean` and `SbpfSem.lean` (step 6), Lean 4.36.0 against the
    translator's 4.35.0.
-3. When the bootstrap ends: smoke test, x86 model, exprc (steps 3 and 5).
+2. When the bootstrap ends: smoke test, x86 model, exprc (steps 3 and 5).
 
 ## For the owner
 
-- No `protected:` commits awaiting review in this history: `PINS` already named the commit that was
-  built, and the handoff files went in unchanged.
+- `protected:` commit awaiting review: the follow-up's `referee/score.sh` and `referee/README.md`
+  (the ratchet guard), unchanged from the follow-up.
+- Reminder: `docs/OWNER.md` recommends a ruleset on `main` that blocks force pushes and deletions.
+  Only the owner can set it.
 - The handoff's fences arrived as seven tildes while its unpack script expects eight. A copy was
   normalised before unpacking; file contents are as received.
 - Rattle's own checkout (`vendor/rattle`, not committed) contains a `CLAUDE.md` of its own. It was
