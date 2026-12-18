@@ -12,7 +12,7 @@ check from clean, with `vendor/rattle` at its pin and AnTT's release build:
 
 These are AnTT binding results. [P0-03](../../board/README.md) requires a real Rattle function with a contract referring to these definitions. Verify the bootstrap status on the build rig. Keep allowed and reached axioms separate.
 
-## What is proved (Rattle 3237c14; `antt check --no-cache src`: 182 of 182, about 1.3–1.7 s)
+## What is proved (Rattle 3237c14; `antt check --no-cache src`: 372 of 372, about 1.4–1.6 s)
 
 | Lemma | Plain language | Axioms it rests on |
 |---|---|---|
@@ -46,5 +46,14 @@ These are AnTT binding results. [P0-03](../../board/README.md) requires a real R
 | `u32-le` (Load) | the same for `readU32LE` and 4 bytes | lem |
 | `u8-lt`, `u32-lt` (Load) | translated `UInt8`/`UInt32` stand for naturals below 2^8 / 2^32 | lem |
 | `add64-word` (Word) | if r = (a + b) % 2^64, the spec's add64 on `ofNat a`, `ofNat b` returns `some (ofNat r)`, every version and form, no bound on a or b | lem, eps |
+| `u16-le` (Load) | the same for `readU16LE` and 2 bytes | lem |
+| `bv-toint-lo/hi`, `sext32-val`, `sext16-val`, `jump-val` (Ints) | `BitVec.toInt` at any width; the spec's 32-bit immediate and 16-bit offset widening (`sx32`, `sx16`) and `jumpTargetPc` (`jt`, clamped at 0) in closed form | lem |
+| `MState`, `MInsn`, `enc`, `WF`, `mstep`, `mdecode` (Model) | the implementation model: plain naturals and lists; the 14 forms; their spec encoding; field bounds; one step in the spec's order; the table decoder for the 15 accepted opcodes | definition |
+| `step-split`, `step-at`, `step-v3`, `*-spec` (Step) | the spec's step is its copied body (StepBody) applied to the looked-up instruction, by refl; each form's result after the cu and pc tests, by computation | lem, eps |
+| `jeq-beq`, `jne-beq` (Jcc) | the spec's 64-bit eq/ne tests are `Nat.beq` on the words' values | lem, eps |
+| `addi-ok` .. `jner-ok` (StepRel), `ldx-ok`, `stx-ok` (MemStep), `exit-ok`, `exec-ok` (OneStep) | each of the 14 forms: under the relation, with the cu and pc tests passed, spec and model outcomes are related | lem, eps |
+| `fits-off`, `fits-bound` (Mem); `wr8-len/out/in` (Wr8) | the model's first-fit test is the spec's offsetOf; the model's 8-byte list write keeps length, outside bytes, and puts byte i of v at off+i | lem / none |
+| `step-ok` (OneStep) | **one step**: for a v3 program encoding the model program and related states, `stepInsn` and `mstep` give related outcomes, including out of compute (cu bits 0 or ≥ 2^63), overrun, access violations (see COVERAGE.md) | lem, eps |
+| `rrw`, `dec-ok` (Decode) | **decoder**: the raw word at pc has the model's byte fields; when `mdecode` accepts them as ins, `decodeAt v3` gives `ok (enc ins)` | lem, eps |
 
 "Axioms it rests on" is from `antt print --standalone src/Alu.antt NAME`. No lemma reaches `ac`.

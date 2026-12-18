@@ -1,0 +1,226 @@
+-- The decoder: the spec's decodeAt on the raw word read at pc, computed for the spike's opcodes.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from ml.Init.Prelude use ByteArray, UInt8, UInt32, UInt8-of_nat, Option-some-con, Except-ok-con
+from ml.Init.Data.SInt.Basic use Int16
+from ml.LeanSvmJit.Sbpf use Version-v3-con, read_raw_word, decode_at, RawWord, Insn-alu64_imm-con, Insn-alu64_reg-con, Insn-ja-con, Insn-jcc64_imm-con, Insn-jcc64_reg-con, Insn-ldx-con, Insn-stx-con, Insn-exit-con, AluOp-add-con, AluOp-sub-con, AluOp-mov-con, JmpCond-eq-con, JmpCond-ne-con, MemWidth-b8-con
+from Binding.DecodeBody use dec-body
+from Prim.Native.Nat use shift_right-div, bit_and
+from ml.Init.Prelude use UInt16, Nat-dec_le
+from ml.Init.Data.UInt.BasicAux use UInt8-to_nat as u8v, UInt16-of_nat, UInt32-of_nat, UInt16-to_nat
+from ml.Init.Data.UInt.Basic use UInt8-land, UInt8-shift_right
+from ml.Init.Data.UInt.Lemmas use UInt8-to_nat-inj, UInt16-to_nat-inj, UInt32-to_nat-inj
+from ml.Init.Data.ByteArray.Basic use ByteArray-get!
+from ml.Init.Prelude use ByteArray-size
+from ml.Base.Data use Bool, true, false
+from ml.Init.Data.Nat.Bitwise.Basic use Nat-land
+from ml.Base.Nat use Nat-add, Nat-mul, Nat-ble, Nat-shift_right
+from ml.Base.NatLaws use Nat-shift_right_native
+from ml.LeanSvmJit.Sbpf use read_u16_le, read_u32_le
+from Binding.Bits use Nat-land_native
+from Binding.Load use u8-lt, u16-le, u32-le, u32-lt
+from Binding.State use u8-idx
+from Binding.StepRel use u16-of, u32-of
+from Binding.Region use ite-true
+use native.Bits as B
+from std.List use List, [], ◌∷◌
+from ml.Init.Prelude use Option, Option-none-con
+from Binding.Model use MInsn, enc, Builder, tbl, pick, mdecode, eqb, ifb
+from Binding.Mem use ft
+
+-- decodeAt is its body applied to the raw word at pc (by computation).
+pub dec-split : (ver : _) (text : ByteArray) (pc : ℕ) → decode_at ver text pc ≡ dec-body ver text pc (read_raw_word text pc)
+dec-split ver text pc = refl
+
+-- The 15 accepted opcodes under v3 (the 14 primary encodings and 0x9d, the second exit encoding):
+-- decodeAt on a raw word with that opcode gives exactly this instruction, whatever the other fields.
+pub dec-07 : (text : ByteArray) (pc : ℕ) (d s : UInt8) (o : Int16) (i : UInt32)
+    → dec-body Version-v3-con text pc (Option-some-con (record { opc = UInt8-of_nat 7; dst = d; src = s; off = o; imm = i }))
+      ≡ Except-ok-con (Insn-alu64_imm-con AluOp-add-con d (record { to_u_int32 = i }))
+dec-07 text pc d s o i = refl
+
+pub dec-0f : (text : ByteArray) (pc : ℕ) (d s : UInt8) (o : Int16) (i : UInt32)
+    → dec-body Version-v3-con text pc (Option-some-con (record { opc = UInt8-of_nat 15; dst = d; src = s; off = o; imm = i }))
+      ≡ Except-ok-con (Insn-alu64_reg-con AluOp-add-con d s)
+dec-0f text pc d s o i = refl
+
+pub dec-17 : (text : ByteArray) (pc : ℕ) (d s : UInt8) (o : Int16) (i : UInt32)
+    → dec-body Version-v3-con text pc (Option-some-con (record { opc = UInt8-of_nat 23; dst = d; src = s; off = o; imm = i }))
+      ≡ Except-ok-con (Insn-alu64_imm-con AluOp-sub-con d (record { to_u_int32 = i }))
+dec-17 text pc d s o i = refl
+
+pub dec-1f : (text : ByteArray) (pc : ℕ) (d s : UInt8) (o : Int16) (i : UInt32)
+    → dec-body Version-v3-con text pc (Option-some-con (record { opc = UInt8-of_nat 31; dst = d; src = s; off = o; imm = i }))
+      ≡ Except-ok-con (Insn-alu64_reg-con AluOp-sub-con d s)
+dec-1f text pc d s o i = refl
+
+pub dec-b7 : (text : ByteArray) (pc : ℕ) (d s : UInt8) (o : Int16) (i : UInt32)
+    → dec-body Version-v3-con text pc (Option-some-con (record { opc = UInt8-of_nat 183; dst = d; src = s; off = o; imm = i }))
+      ≡ Except-ok-con (Insn-alu64_imm-con AluOp-mov-con d (record { to_u_int32 = i }))
+dec-b7 text pc d s o i = refl
+
+pub dec-bf : (text : ByteArray) (pc : ℕ) (d s : UInt8) (o : Int16) (i : UInt32)
+    → dec-body Version-v3-con text pc (Option-some-con (record { opc = UInt8-of_nat 191; dst = d; src = s; off = o; imm = i }))
+      ≡ Except-ok-con (Insn-alu64_reg-con AluOp-mov-con d s)
+dec-bf text pc d s o i = refl
+
+pub dec-05 : (text : ByteArray) (pc : ℕ) (d s : UInt8) (o : Int16) (i : UInt32)
+    → dec-body Version-v3-con text pc (Option-some-con (record { opc = UInt8-of_nat 5; dst = d; src = s; off = o; imm = i }))
+      ≡ Except-ok-con (Insn-ja-con o)
+dec-05 text pc d s o i = refl
+
+pub dec-15 : (text : ByteArray) (pc : ℕ) (d s : UInt8) (o : Int16) (i : UInt32)
+    → dec-body Version-v3-con text pc (Option-some-con (record { opc = UInt8-of_nat 21; dst = d; src = s; off = o; imm = i }))
+      ≡ Except-ok-con (Insn-jcc64_imm-con JmpCond-eq-con d o (record { to_u_int32 = i }))
+dec-15 text pc d s o i = refl
+
+pub dec-1d : (text : ByteArray) (pc : ℕ) (d s : UInt8) (o : Int16) (i : UInt32)
+    → dec-body Version-v3-con text pc (Option-some-con (record { opc = UInt8-of_nat 29; dst = d; src = s; off = o; imm = i }))
+      ≡ Except-ok-con (Insn-jcc64_reg-con JmpCond-eq-con d s o)
+dec-1d text pc d s o i = refl
+
+pub dec-55 : (text : ByteArray) (pc : ℕ) (d s : UInt8) (o : Int16) (i : UInt32)
+    → dec-body Version-v3-con text pc (Option-some-con (record { opc = UInt8-of_nat 85; dst = d; src = s; off = o; imm = i }))
+      ≡ Except-ok-con (Insn-jcc64_imm-con JmpCond-ne-con d o (record { to_u_int32 = i }))
+dec-55 text pc d s o i = refl
+
+pub dec-5d : (text : ByteArray) (pc : ℕ) (d s : UInt8) (o : Int16) (i : UInt32)
+    → dec-body Version-v3-con text pc (Option-some-con (record { opc = UInt8-of_nat 93; dst = d; src = s; off = o; imm = i }))
+      ≡ Except-ok-con (Insn-jcc64_reg-con JmpCond-ne-con d s o)
+dec-5d text pc d s o i = refl
+
+pub dec-79 : (text : ByteArray) (pc : ℕ) (d s : UInt8) (o : Int16) (i : UInt32)
+    → dec-body Version-v3-con text pc (Option-some-con (record { opc = UInt8-of_nat 121; dst = d; src = s; off = o; imm = i }))
+      ≡ Except-ok-con (Insn-ldx-con MemWidth-b8-con d s o)
+dec-79 text pc d s o i = refl
+
+pub dec-7b : (text : ByteArray) (pc : ℕ) (d s : UInt8) (o : Int16) (i : UInt32)
+    → dec-body Version-v3-con text pc (Option-some-con (record { opc = UInt8-of_nat 123; dst = d; src = s; off = o; imm = i }))
+      ≡ Except-ok-con (Insn-stx-con MemWidth-b8-con d s o)
+dec-7b text pc d s o i = refl
+
+pub dec-95 : (text : ByteArray) (pc : ℕ) (d s : UInt8) (o : Int16) (i : UInt32)
+    → dec-body Version-v3-con text pc (Option-some-con (record { opc = UInt8-of_nat 149; dst = d; src = s; off = o; imm = i }))
+      ≡ Except-ok-con (Insn-exit-con)
+dec-95 text pc d s o i = refl
+
+pub dec-9d : (text : ByteArray) (pc : ℕ) (d s : UInt8) (o : Int16) (i : UInt32)
+    → dec-body Version-v3-con text pc (Option-some-con (record { opc = UInt8-of_nat 157; dst = d; src = s; off = o; imm = i }))
+      ≡ Except-ok-con (Insn-exit-con)
+dec-9d text pc d s o i = refl
+
+-- The bytes of the raw word at pc, as the spec indexes them.
+abbrev pub mb : ByteArray → ℕ → ℕ
+mb t k = u8v (ByteArray-get! t k)
+
+abbrev pub rawop : ByteArray → ℕ → ℕ
+rawop t pc = mb t (Nat-mul pc 8)
+
+abbrev pub rawr : ByteArray → ℕ → ℕ
+rawr t pc = mb t (Nat-add (Nat-mul pc 8) 1)
+
+abbrev pub rawo : ByteArray → ℕ → ℕ
+rawo t pc = mb t (Nat-add (Nat-mul pc 8) 2) + mb t (Nat-add (Nat-add (Nat-mul pc 8) 2) 1) * 2 ^ 8
+
+abbrev pub rawi : ByteArray → ℕ → ℕ
+rawi t pc = mb t (Nat-add (Nat-mul pc 8) 4) + mb t (Nat-add (Nat-add (Nat-mul pc 8) 4) 1) * 2 ^ 8
+    + mb t (Nat-add (Nat-add (Nat-mul pc 8) 4) 2) * 2 ^ 16 + mb t (Nat-add (Nat-add (Nat-mul pc 8) 4) 3) * 2 ^ 24
+
+-- A raw word with the given opcode, register nibbles, 16-bit offset and 32-bit immediate.
+abbrev pub mkw : ℕ → ℕ → ℕ → ℕ → ℕ → RawWord
+mkw k d s o i = record { opc = UInt8-of_nat k; dst = UInt8-of_nat d; src = UInt8-of_nat s; off = record { to_u_int16 = UInt16-of_nat o }; imm = UInt32-of_nat i }
+
+pub u8-eta : (x : UInt8) → x ≡ UInt8-of_nat (u8v x)
+u8-eta x = UInt8-to_nat-inj x (UInt8-of_nat (u8v x)) (sym (u8-idx (u8v x) (u8-lt x)))
+
+lo-nib : (x : UInt8) → UInt8-land x (UInt8-of_nat 15) ≡ UInt8-of_nat (u8v x % 16)
+lo-nib x = UInt8-to_nat-inj (UInt8-land x (UInt8-of_nat 15)) (UInt8-of_nat (u8v x % 16))
+    (Nat-land_native (u8v x) 15 ∙ B.bit_and-two-pow-sub-one 4 (u8v x) ∙ sym (u8-idx (u8v x % 16) omega))
+
+hi-nib : (x : UInt8) → UInt8-land (UInt8-shift_right x (UInt8-of_nat 4)) (UInt8-of_nat 15) ≡ UInt8-of_nat (u8v x / 16)
+hi-nib x = UInt8-to_nat-inj (UInt8-land (UInt8-shift_right x (UInt8-of_nat 4)) (UInt8-of_nat 15)) (UInt8-of_nat (u8v x / 16))
+    (Nat-land_native (Nat-shift_right (u8v x) 4) 15 ∙ B.bit_and-two-pow-sub-one 4 (Nat-shift_right (u8v x) 4)
+     ∙ ap (λ z. z % 2 ^ 4) (Nat-shift_right_native (u8v x) 4 ∙ (λ i. shift_right-div (u8v x) 4 i))
+     ∙ small (u8v x) (u8-lt x) ∙ sym (u8-idx (u8v x / 16) (div-lt (u8v x) (u8-lt x))))
+  where
+    small : (v : ℕ) → v < 2 ^ 8 → (v / 2 ^ 4) % 2 ^ 4 ≡ v / 16
+    small v h = omega
+    div-lt : (v : ℕ) → v < 2 ^ 8 → v / 16 < 2 ^ 8
+    div-lt v h = omega
+
+off-eq : (t : ByteArray) (pc : ℕ) → read_u16_le t (Nat-add (Nat-mul pc 8) 2) ≡ UInt16-of_nat (rawo t pc)
+off-eq t pc = UInt16-to_nat-inj (read_u16_le t (Nat-add (Nat-mul pc 8) 2)) (UInt16-of_nat (rawo t pc))
+    (u16-le t (Nat-add (Nat-mul pc 8) 2) ∙ sym (u16-of (rawo t pc) (lt16 (mb t (Nat-add (Nat-mul pc 8) 2)) (mb t (Nat-add (Nat-add (Nat-mul pc 8) 2) 1))
+       (u8-lt (ByteArray-get! t (Nat-add (Nat-mul pc 8) 2))) (u8-lt (ByteArray-get! t (Nat-add (Nat-add (Nat-mul pc 8) 2) 1))))))
+  where
+    lt16 : (a b : ℕ) → a < 2 ^ 8 → b < 2 ^ 8 → a + b * 2 ^ 8 < 2 ^ 16
+    lt16 a b ha hb = omega
+
+imm-eq : (t : ByteArray) (pc : ℕ) → read_u32_le t (Nat-add (Nat-mul pc 8) 4) ≡ UInt32-of_nat (rawi t pc)
+imm-eq t pc = UInt32-to_nat-inj (read_u32_le t (Nat-add (Nat-mul pc 8) 4)) (UInt32-of_nat (rawi t pc))
+    (u32-le t (Nat-add (Nat-mul pc 8) 4) ∙ sym (u32-of (rawi t pc) (subst (λ z. z < 2 ^ 32) (u32-le t (Nat-add (Nat-mul pc 8) 4)) (u32-lt (read_u32_le t (Nat-add (Nat-mul pc 8) 4))))))
+
+-- The raw word at pc, when its 8 bytes are inside the text, has the model's fields.
+pub rrw : (t : ByteArray) (pc : ℕ) → Nat-ble (Nat-add (Nat-mul pc 8) 8) (ByteArray-size t) ≡ true
+    → read_raw_word t pc ≡ Option-some-con (mkw (rawop t pc) (rawr t pc % 16) (rawr t pc / 16) (rawo t pc) (rawi t pc))
+rrw t pc h = ite-true _ (Nat-dec_le (Nat-add (Nat-mul pc 8) 8) (ByteArray-size t)) _ _ h
+    ∙ (λ j. Option-some-con (record { opc = u8-eta (ByteArray-get! t (Nat-mul pc 8)) j;
+          dst = lo-nib (ByteArray-get! t (Nat-add (Nat-mul pc 8) 1)) j;
+          src = hi-nib (ByteArray-get! t (Nat-add (Nat-mul pc 8) 1)) j;
+          off = record { to_u_int16 = off-eq t pc j }; imm = imm-eq t pc j }))
+
+-- What each table entry must satisfy: decodeAt on a raw word with opcode k gives the encoding of the
+-- entry's instruction, for every register nibble, offset and immediate.
+abbrev pub Q : ℕ → Builder → Type 0
+Q k f = (t : ByteArray) (pc d s o i : ℕ)
+    → dec-body Version-v3-con t pc (Option-some-con (mkw k d s o i)) ≡ Except-ok-con (enc (f d s o i))
+
+abbrev pub AllQ : List (ℕ × Builder) → Type 0
+AllQ [] = Unit {0}
+AllQ (e ∷ L) = Q e.0 e.1 × AllQ L
+
+-- Every one of the 15 entries holds, by computation.
+pub allq : AllQ tbl
+allq = ( (λ t pc d s o i. refl), ( (λ t pc d s o i. refl), ( (λ t pc d s o i. refl), ( (λ t pc d s o i. refl),
+       ( (λ t pc d s o i. refl), ( (λ t pc d s o i. refl), ( (λ t pc d s o i. refl), ( (λ t pc d s o i. refl),
+       ( (λ t pc d s o i. refl), ( (λ t pc d s o i. refl), ( (λ t pc d s o i. refl), ( (λ t pc d s o i. refl),
+       ( (λ t pc d s o i. refl), ( (λ t pc d s o i. refl), ( (λ t pc d s o i. refl), tt )))))))))))))))
+
+pub eqb-sound : (a b : ℕ) → eqb a b ≡ true → a ≡ b
+eqb-sound zero zero e = refl
+eqb-sound zero (suc b) e = ft e
+eqb-sound (suc a) zero e = ft e
+eqb-sound (suc a) (suc b) e = ap suc (eqb-sound a b e)
+
+some-inj : {A : Type 0} (a b : A) → Option-some-con a ≡ Option-some-con b → a ≡ b
+some-inj {A} a b e = ap (λ x. elim x as (λ _. A) [ Option-none-con ↦ a | Option-some-con y ↦ y ]) e
+
+none-some : {A : Type 0} {B : Type 0} (a : A) → Option-none-con ≡ Option-some-con a → B
+none-some {A} a e = ft (ap (λ x. elim x as (λ _. Bool) [ Option-none-con ↦ false | Option-some-con y ↦ true ]) e)
+
+-- A builder the table picks for op satisfies Q at op.
+pub pick-ok : (L : List (ℕ × Builder)) → AllQ L → (op : ℕ) (f : Builder) → pick L op ≡ Option-some-con f → Q op f
+pick-ok [] q op f e = none-some f e
+pick-ok (x ∷ L) q op f e = go (pick-ok L q.1 op f) (eqb op x.0) refl
+  where
+    go : (pick L op ≡ Option-some-con f → Q op f) → (b : Bool) → eqb op x.0 ≡ b → Q op f
+    go rec true eb = subst (λ k. Q k f) (sym (eqb-sound op x.0 eb))
+        (subst (λ h. Q x.0 h) (some-inj x.1 f (sym (ap (λ b. ifb b (Option-some-con x.1) (pick L op)) eb) ∙ e)) q.0)
+    go rec false eb = rec (sym (ap (λ b. ifb b (Option-some-con x.1) (pick L op)) eb) ∙ e)
+
+-- The decoder theorem. When the raw word at pc lies inside the text and the model decoder accepts its
+-- bytes as instruction ins, the spec's decodeAt (v3) gives exactly the encoding of ins.
+pub dec-ok : (t : ByteArray) (pc : ℕ) → Nat-ble (Nat-add (Nat-mul pc 8) 8) (ByteArray-size t) ≡ true
+    → (ins : MInsn) → mdecode (rawop t pc) (rawr t pc) (rawo t pc) (rawi t pc) ≡ Option-some-con ins
+    → decode_at Version-v3-con t pc ≡ Except-ok-con (enc ins)
+dec-ok t pc h ins e = go (pick tbl (rawop t pc)) refl
+  where
+    go : (x : Option Builder) → pick tbl (rawop t pc) ≡ x → decode_at Version-v3-con t pc ≡ Except-ok-con (enc ins)
+    go Option-none-con ex = none-some ins (sym (ap (λ y. elim y as (λ _. Option MInsn) [ Option-none-con ↦ Option-none-con
+        | Option-some-con f ↦ Option-some-con (f (rawr t pc % 16) (rawr t pc / 16) (rawo t pc) (rawi t pc)) ]) ex) ∙ e)
+    go (Option-some-con f) ex =
+        ap (dec-body Version-v3-con t pc) (rrw t pc h)
+        ∙ pick-ok tbl allq (rawop t pc) f ex t pc (rawr t pc % 16) (rawr t pc / 16) (rawo t pc) (rawi t pc)
+        ∙ ap (λ z. Except-ok-con (enc z)) (some-inj _ ins (sym (ap (λ y. elim y as (λ _. Option MInsn) [ Option-none-con ↦ Option-none-con
+            | Option-some-con g ↦ Option-some-con (g (rawr t pc % 16) (rawr t pc / 16) (rawo t pc) (rawi t pc)) ]) ex) ∙ e))

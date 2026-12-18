@@ -18,3 +18,5 @@ pub mod Wr8
 pub mod Mem
 pub mod MemStep
 pub mod OneStep
+pub mod DecodeBody
+pub mod Decode

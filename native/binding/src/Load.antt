@@ -1,9 +1,9 @@
 -- The specification's little-endian reads, against sums of byte values.
 
 from Prim.Native.Nat use suc, zero, ℕ, bit_or, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
-from ml.Init.Data.UInt.BasicAux use UInt8-to_nat, UInt8-to_u_int32, UInt32-to_u_int64, UInt64-to_nat, UInt64-of_nat
-from ml.Init.Data.UInt.Basic use UInt32-lor, UInt32-shift_left, UInt64-lor, UInt64-shift_left
-from ml.Init.Prelude use UInt8, UInt32, UInt32-to_nat
+from ml.Init.Data.UInt.BasicAux use UInt8-to_nat, UInt8-to_u_int32, UInt32-to_u_int64, UInt64-to_nat, UInt64-of_nat, UInt8-to_u_int16, UInt16-to_nat, UInt16-of_nat
+from ml.Init.Data.UInt.Basic use UInt32-lor, UInt32-shift_left, UInt64-lor, UInt64-shift_left, UInt16-lor, UInt16-shift_left
+from ml.Init.Prelude use UInt8, UInt16, UInt32, UInt32-to_nat
 from ml.Init.Data.UInt.BasicAux use UInt32-of_nat
 from ml.Init.Data.Nat.Bitwise.Basic use Nat-lor
 from Binding.Bits use Nat-lor_native
@@ -12,7 +12,7 @@ from ml.Base.Nat use Nat-pow, Nat-shift_left
 from ml.Base.NatLaws use Nat-pow_native, Nat-shift_left_native
 from ml.Init.Prelude use Nat-mod, UInt64, ByteArray, Nat-Leᵖ
 from ml.Init.Data.ByteArray.Basic use ByteArray-get!
-from ml.LeanSvmJit.Sbpf use read_u32_le, read_u64_le
+from ml.LeanSvmJit.Sbpf use read_u32_le, read_u64_le, read_u16_le
 from ml.Base.Nat use Nat-add
 from Binding.Alu use le_native
 from Prim.Native.Nat use shift_left-mul
@@ -124,3 +124,19 @@ u64-le b i =
 -- Every translated `UInt64` stands for a natural below 2^64.
 pub u64-lt : (x : UInt64) → UInt64-to_nat x < 2 ^ 64
 u64-lt x = rw (sym (Nat-pow_native 2 64)) (le_native (suc (UInt64-to_nat x)) (Nat-pow 2 64) x.to_bit_vec.to_fin.is_lt.out)
+
+-- The 2-byte little-endian read: b[i] + b[i+1] * 2^8.
+or16 : (x y : UInt16) → UInt16-to_nat (UInt16-lor x y) ≡ bit_or (UInt16-to_nat x) (UInt16-to_nat y)
+or16 x y = Nat-lor_native (UInt16-to_nat x) (UInt16-to_nat y)
+
+shl16-8 : (x : UInt16) → UInt16-to_nat (UInt16-shift_left x (UInt16-of_nat 8)) ≡ (UInt16-to_nat x * 2 ^ 8) % 2 ^ 16
+shl16-8 x = shl-val 16 (UInt16-to_nat x) 8
+
+pub u16-le : (b : ByteArray) (i : ℕ) → UInt16-to_nat (read_u16_le b i)
+    ≡ UInt8-to_nat (ByteArray-get! b i) + UInt8-to_nat (ByteArray-get! b (Nat-add i 1)) * 2 ^ 8
+u16-le b i =
+    or16 (UInt8-to_u_int16 (ByteArray-get! b i)) (UInt16-shift_left (UInt8-to_u_int16 (ByteArray-get! b (Nat-add i 1))) (UInt16-of_nat 8))
+    ∙ ap (bit_or (UInt8-to_nat (ByteArray-get! b i))) (shl16-8 (UInt8-to_u_int16 (ByteArray-get! b (Nat-add i 1))))
+    ∙ or-step (UInt8-to_nat (ByteArray-get! b i)) (UInt8-to_nat (ByteArray-get! b (Nat-add i 1))) 8 16 (u8-lt (ByteArray-get! b i))
+        (B.mul-two-pow-lt-two-pow 8 8 16 (UInt8-to_nat (ByteArray-get! b (Nat-add i 1))) (u8-lt (ByteArray-get! b (Nat-add i 1))) omega)
+    ∙ omega

@@ -10,6 +10,7 @@ from ml.LeanSvmJit.Sbpf use LeanSvmJit-Sbpf-Insn, Insn-alu64_imm-con, Insn-alu64
 from ml.LeanSvmJit.SbpfSem use ExitCode, ExitCode-ok-con, ExitCode-out_of_compute-con, ExitCode-execution_overrun-con, ExitCode-access_violation-con
 from ml.Init.Prelude use UInt8-of_nat
 from ml.Init.Data.UInt.BasicAux use UInt16-of_nat, UInt32-of_nat
+from ml.Init.Prelude use Option, Option-some-con, Option-none-con
 from Binding.State use RegionM, len, at, put, ltdec, deq
 from Binding.Ints use sx32, sx16, jt
 
@@ -186,3 +187,24 @@ mstep P M =
     ifb (orb (eqb M.cu 0) (leb (2 ^ 63) M.cu)) (mhalt ExitCode-out_of_compute-con M)
    (ifb (leb (plen P) M.pc) (mhalt ExitCode-execution_overrun-con M)
    (exec (slot P M.pc) (charge M)))
+
+-- The decoder. A builder makes the instruction from the register nibbles d, s, the raw 16-bit offset
+-- and the raw 32-bit immediate. The table has the 15 opcodes accepted (the 14 primary encodings and
+-- 0x9d, the second exit encoding); every other opcode is refused (none).
+abbrev pub Builder : Type 0
+Builder = ℕ → ℕ → ℕ → ℕ → MInsn
+
+abbrev pub tbl : List (ℕ × Builder)
+tbl = (7, λ d s o i. addi d i) ∷ (15, λ d s o i. addr d s) ∷ (23, λ d s o i. subi d i) ∷ (31, λ d s o i. subr d s)
+    ∷ (183, λ d s o i. movi d i) ∷ (191, λ d s o i. movr d s) ∷ (5, λ d s o i. ja o)
+    ∷ (21, λ d s o i. jeqi d o i) ∷ (29, λ d s o i. jeqr d s o) ∷ (85, λ d s o i. jnei d o i) ∷ (93, λ d s o i. jner d s o)
+    ∷ (121, λ d s o i. ldxdw d s o) ∷ (123, λ d s o i. stxdw d s o) ∷ (149, λ d s o i. exit) ∷ (157, λ d s o i. exit) ∷ []
+
+abbrev pub pick : List (ℕ × Builder) → ℕ → Option Builder
+pick [] op = Option-none-con
+pick (e ∷ L) op = ifb (eqb op e.0) (Option-some-con e.1) (pick L op)
+
+-- Decoding the raw word with opcode op, register byte r, offset o and immediate i.
+abbrev pub mdecode : ℕ → ℕ → ℕ → ℕ → Option MInsn
+mdecode op r o i = elim (pick tbl op) as (λ _. Option MInsn)
+    [ Option-none-con ↦ Option-none-con | Option-some-con f ↦ Option-some-con (f (r % 16) (r / 16) o i) ]
