@@ -1,0 +1,122 @@
+-- The specification's little-endian reads, against sums of byte values.
+
+from Prim.Native.Nat use suc, zero, ℕ, bit_or, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from ml.Init.Data.UInt.BasicAux use UInt8-to_nat, UInt8-to_u_int32, UInt32-to_u_int64, UInt64-to_nat, UInt64-of_nat
+from ml.Init.Data.UInt.Basic use UInt32-lor, UInt32-shift_left, UInt64-lor, UInt64-shift_left
+from ml.Init.Prelude use UInt8, UInt32, UInt32-to_nat
+from ml.Init.Data.UInt.BasicAux use UInt32-of_nat
+from ml.Init.Data.Nat.Bitwise.Basic use Nat-lor
+from Binding.Bits use Nat-lor_native
+from Binding.Alu use Nat-mod_native
+from ml.Base.Nat use Nat-pow, Nat-shift_left
+from ml.Base.NatLaws use Nat-pow_native, Nat-shift_left_native
+from ml.Init.Prelude use Nat-mod, UInt64, ByteArray, Nat-Leᵖ
+from ml.Init.Data.ByteArray.Basic use ByteArray-get!
+from ml.LeanSvmJit.Sbpf use read_u32_le, read_u64_le
+from ml.Base.Nat use Nat-add
+from Binding.Alu use le_native
+from Prim.Native.Nat use shift_left-mul
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+use native.Nat as L
+use native.Bits as B
+
+c8-32 : (x : UInt8) → UInt32-to_nat (UInt8-to_u_int32 x) ≡ UInt8-to_nat x
+c8-32 x = refl
+
+c32-64 : (x : UInt32) → UInt64-to_nat (UInt32-to_u_int64 x) ≡ UInt32-to_nat x
+c32-64 x = refl
+
+or32 : (x y : UInt32) → UInt32-to_nat (UInt32-lor x y) ≡ bit_or (UInt32-to_nat x) (UInt32-to_nat y)
+or32 x y = Nat-lor_native (UInt32-to_nat x) (UInt32-to_nat y)
+
+-- A Lean bit-vector shift left by s, as a natural: (v * 2^s) mod 2^w.
+shl-val : (w v s : ℕ) → Nat-mod (Nat-shift_left v s) (Nat-pow 2 w) ≡ (v * 2 ^ s) % 2 ^ w
+shl-val w v s =
+    Nat-mod_native (Nat-shift_left v s) (Nat-pow 2 w)
+    ∙ ap (λ z. z % Nat-pow 2 w) (Nat-shift_left_native v s ∙ (λ i. shift_left-mul v s i))
+    ∙ ap (λ m. (v * 2 ^ s) % m) (Nat-pow_native 2 w)
+
+shl32-8 : (x : UInt32) → UInt32-to_nat (UInt32-shift_left x (UInt32-of_nat 8)) ≡ (UInt32-to_nat x * 2 ^ 8) % 2 ^ 32
+shl32-8 x = shl-val 32 (UInt32-to_nat x) 8
+
+shl32-16 : (x : UInt32) → UInt32-to_nat (UInt32-shift_left x (UInt32-of_nat 16)) ≡ (UInt32-to_nat x * 2 ^ 16) % 2 ^ 32
+shl32-16 x = shl-val 32 (UInt32-to_nat x) 16
+
+shl32-24 : (x : UInt32) → UInt32-to_nat (UInt32-shift_left x (UInt32-of_nat 24)) ≡ (UInt32-to_nat x * 2 ^ 24) % 2 ^ 32
+shl32-24 x = shl-val 32 (UInt32-to_nat x) 24
+
+shl64-32 : (x : UInt64) → UInt64-to_nat (UInt64-shift_left x (UInt64-of_nat 32)) ≡ (UInt64-to_nat x * 2 ^ 32) % 2 ^ 64
+shl64-32 x = shl-val 64 (UInt64-to_nat x) 32
+
+-- Every translated `UInt8` stands for a natural below 2^8.
+pub u8-lt : (x : UInt8) → UInt8-to_nat x < 2 ^ 8
+u8-lt x = rw (sym (Nat-pow_native 2 8)) (le_native (suc (UInt8-to_nat x)) (Nat-pow 2 8) x.to_bit_vec.to_fin.is_lt.out)
+
+-- OR-ing S below 2^k with a below-2^w multiple of 2^k (cut to w bits) adds them.
+or-step : (S a k w : ℕ) → S < 2 ^ k → a * 2 ^ k < 2 ^ w → bit_or S ((a * 2 ^ k) % 2 ^ w) ≡ a * 2 ^ k + S
+or-step S a k w hS ha =
+    ap (bit_or S) (L.mod-eq_of_lt ha) ∙ B.bit_or_comm S (a * 2 ^ k) ∙ B.mul-two-pow-bit_or k a S hS
+
+le4 : (a0 a1 a2 a3 : ℕ) → a0 < 2 ^ 8 → a1 < 2 ^ 8 → a2 < 2 ^ 8 → a3 < 2 ^ 8
+    → bit_or (bit_or (bit_or a0 ((a1 * 2 ^ 8) % 2 ^ 32)) ((a2 * 2 ^ 16) % 2 ^ 32)) ((a3 * 2 ^ 24) % 2 ^ 32)
+        ≡ a0 + a1 * 2 ^ 8 + a2 * 2 ^ 16 + a3 * 2 ^ 24
+le4 a0 a1 a2 a3 h0 h1 h2 h3 =
+    let e1 = or-step a0 a1 8 32 h0 (B.mul-two-pow-lt-two-pow 8 8 32 a1 h1 omega) in
+    let S1 = a1 * 2 ^ 8 + a0 in
+    let e2 = or-step S1 a2 16 32 (omega only (h0, h1)) (B.mul-two-pow-lt-two-pow 8 16 32 a2 h2 omega) in
+    let S2 = a2 * 2 ^ 16 + S1 in
+    let e3 = or-step S2 a3 24 32 (omega only (h0, h1, h2)) (B.mul-two-pow-lt-two-pow 8 24 32 a3 h3 omega) in
+    ap (λ z. bit_or (bit_or z ((a2 * 2 ^ 16) % 2 ^ 32)) ((a3 * 2 ^ 24) % 2 ^ 32)) e1
+    ∙ ap (λ z. bit_or z ((a3 * 2 ^ 24) % 2 ^ 32)) e2
+    ∙ e3 ∙ omega
+
+-- The specification's 4-byte little-endian read of b at i is the sum of the bytes b[i..i+3],
+-- each weighted by 2^(8j). For any byte array and index: no bound is needed, because the spec's
+-- `get!` returns some byte for every index.
+pub u32-le : (b : ByteArray) (i : ℕ) → UInt32-to_nat (read_u32_le b i)
+    ≡ UInt8-to_nat (ByteArray-get! b i) + UInt8-to_nat (ByteArray-get! b (Nat-add i 1)) * 2 ^ 8
+      + UInt8-to_nat (ByteArray-get! b (Nat-add i 2)) * 2 ^ 16 + UInt8-to_nat (ByteArray-get! b (Nat-add i 3)) * 2 ^ 24
+u32-le b i =
+    let g = λ (k : ℕ). ByteArray-get! b k in
+    let A = UInt8-to_u_int32 (g i) in
+    let Bb = UInt32-shift_left (UInt8-to_u_int32 (g (Nat-add i 1))) (UInt32-of_nat 8) in
+    let C = UInt32-shift_left (UInt8-to_u_int32 (g (Nat-add i 2))) (UInt32-of_nat 16) in
+    let D = UInt32-shift_left (UInt8-to_u_int32 (g (Nat-add i 3))) (UInt32-of_nat 24) in
+    or32 (UInt32-lor (UInt32-lor A Bb) C) D
+    ∙ ap (λ z. bit_or z (UInt32-to_nat D)) (or32 (UInt32-lor A Bb) C ∙ ap (λ z. bit_or z (UInt32-to_nat C)) (or32 A Bb))
+    ∙ ap (λ z. bit_or (bit_or (bit_or (UInt8-to_nat (g i)) z) (UInt32-to_nat C)) (UInt32-to_nat D))
+        (shl32-8 (UInt8-to_u_int32 (g (Nat-add i 1))))
+    ∙ ap (λ z. bit_or (bit_or (bit_or (UInt8-to_nat (g i)) ((UInt8-to_nat (g (Nat-add i 1)) * 2 ^ 8) % 2 ^ 32)) z) (UInt32-to_nat D))
+        (shl32-16 (UInt8-to_u_int32 (g (Nat-add i 2))))
+    ∙ ap (λ z. bit_or (bit_or (bit_or (UInt8-to_nat (g i)) ((UInt8-to_nat (g (Nat-add i 1)) * 2 ^ 8) % 2 ^ 32))
+            ((UInt8-to_nat (g (Nat-add i 2)) * 2 ^ 16) % 2 ^ 32)) z)
+        (shl32-24 (UInt8-to_u_int32 (g (Nat-add i 3))))
+    ∙ le4 _ _ _ _ (u8-lt (g i)) (u8-lt (g (Nat-add i 1))) (u8-lt (g (Nat-add i 2))) (u8-lt (g (Nat-add i 3)))
+
+or64 : (x y : UInt64) → UInt64-to_nat (UInt64-lor x y) ≡ bit_or (UInt64-to_nat x) (UInt64-to_nat y)
+or64 x y = Nat-lor_native (UInt64-to_nat x) (UInt64-to_nat y)
+
+-- Every translated `UInt32` stands for a natural below 2^32.
+pub u32-lt : (x : UInt32) → UInt32-to_nat x < 2 ^ 32
+u32-lt x = rw (sym (Nat-pow_native 2 32)) (le_native (suc (UInt32-to_nat x)) (Nat-pow 2 32) x.to_bit_vec.to_fin.is_lt.out)
+
+-- The byte b[k] of a byte array, as a natural.
+abbrev pub byte : ByteArray → ℕ → ℕ
+byte b k = UInt8-to_nat (ByteArray-get! b k)
+
+-- The specification's 8-byte little-endian read (`readU64LE`, used by ldxdw) of b at i is the sum of
+-- b[i + j] * 2^(8j) for j = 0..7. For any byte array and index.
+pub u64-le : (b : ByteArray) (i : ℕ) → UInt64-to_nat (read_u64_le b i)
+    ≡ byte b i + byte b (Nat-add i 1) * 2 ^ 8 + byte b (Nat-add i 2) * 2 ^ 16 + byte b (Nat-add i 3) * 2 ^ 24
+      + (byte b (Nat-add i 4) + byte b (Nat-add i 5) * 2 ^ 8 + byte b (Nat-add i 6) * 2 ^ 16
+         + byte b (Nat-add i 7) * 2 ^ 24) * 2 ^ 32
+u64-le b i =
+    let lo = read_u32_le b i in
+    let hi = read_u32_le b (Nat-add i 4) in
+    or64 (UInt32-to_u_int64 lo) (UInt64-shift_left (UInt32-to_u_int64 hi) (UInt64-of_nat 32))
+    ∙ ap (λ z. bit_or (UInt32-to_nat lo) z) (shl64-32 (UInt32-to_u_int64 hi))
+    ∙ or-step (UInt32-to_nat lo) (UInt32-to_nat hi) 32 64 (u32-lt lo) (B.mul-two-pow-lt-two-pow 32 32 64 (UInt32-to_nat hi) (u32-lt hi) omega)
+    ∙ ap (λ z. z * 2 ^ 32 + UInt32-to_nat lo) (u32-le b (Nat-add i 4))
+    ∙ ap (λ z. (byte b (Nat-add i 4) + byte b (Nat-add i 5) * 2 ^ 8 + byte b (Nat-add i 6) * 2 ^ 16
+         + byte b (Nat-add i 7) * 2 ^ 24) * 2 ^ 32 + z) (u32-le b i)
+    ∙ L.add_comm _ _

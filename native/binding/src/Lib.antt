@@ -2,3 +2,4 @@ pub mod Alu
 pub mod Word
 pub mod Controls
 pub mod Bits
+pub mod Load
