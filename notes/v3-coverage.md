@@ -41,9 +41,13 @@ These are other versions. In v2, `0x79`/`0x7b` are not ldxdw/stxdw (v2 moves the
 and v2's immediate sub is reversed. Using any of them for a v3 claim would change the target, which
 needs the owner's decision.
 
-The scoreboard's `instr_test` suite (reference 2,827) is the firedancer-io/test-vectors repository
-at its pin, a different population. It is not fetched on the rig yet; its v3 eligibility is unknown
-and gets its own census before any run.
+The scoreboard's `instr_test` suite is these same Firedancer files (`fixtures/README.md`,
+`referee/targets.tsv`). Its reference count, 2,827, equals the rows of the 13 files the runner selects:
+1,254 (v0) + 1,447 (v2) + 126 (v3). (An earlier version of this note wrongly called it the
+test-vectors repository; corrected 2026-12-19.) So the whole official population is census-complete:
+under the v3 scope in AGENTS.md, 0 of its 2,827 rows are eligible. Under a reading that allowed other
+versions, 102 v0 rows and 105 v2 rows have a spike byte as primary instruction; whether any of
+those may stand in for v3 is the owner's decision, and v2's memory bytes mean different instructions.
 
 ## Separate comparisons (planned, each under its own name)
 
