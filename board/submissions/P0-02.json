@@ -2,8 +2,8 @@
   "id": "P0-02",
   "context": "33207fa0b72208b6d3fc3591896460fdb4327a79c6c8409d36b67c161bd7d030",
   "state": "submitted",
-  "commit": "a0b48758f10980edd237093a541d65be5ce02564",
-  "summary": "Reproduced the static census of the pinned Firedancer v3 instruction tests. The runner selects one v3 file, instr_test/v3/jump.instr: 126 rows, 22 distinct primary bytes (all JMP32), labels 39 ok, 40 err, 47 vfy. Zero rows use any of the 14 spike encodings, also counting the alternate exit 0x9d: NO_DIRECT_COVERAGE. An independent grep count agrees. The runner observes status and, when both sides are ok, registers; it never compares compute units or memory, and every case starts with 100 CU. v0 and v2 rows with spike bytes (102 and 105) are listed as context only. The original step-9 target is unchanged. A separate plan for named v3 comparisons (generated corpus, held-out set, Lean and Firedancer observers with field masks) is in notes/v3-coverage.md.",
+  "commit": "d53122e37a179f8e5a553803c06909664965b5af",
+  "summary": "Reproduced the static census of the pinned Firedancer v3 instruction tests. The runner selects one v3 file, instr_test/v3/jump.instr: 126 rows, 22 distinct primary bytes (all JMP32), labels 39 ok, 40 err, 47 vfy. Zero rows use any of the 14 spike encodings, also counting the alternate exit 0x9d: NO_DIRECT_COVERAGE. An independent grep count agrees. The runner observes status and, when both sides are ok, registers; it never compares compute units or memory, and every case starts with 100 CU. v0 and v2 rows with spike bytes (102 and 105) are listed as context only. The scoreboard suite instr_test is these Firedancer files: its reference 2,827 equals the rows of the 13 selected files (1,254 v0 + 1,447 v2 + 126 v3), so the whole official population is censused and 0 of 2,827 rows are eligible under the v3 scope. The original step-9 target is unchanged. A separate plan for named v3 comparisons (generated corpus, held-out set, Lean and Firedancer observers with field masks) is in notes/v3-coverage.md.",
   "checks": [
     "git -C vendor/firedancer rev-parse HEAD: equals the firedancer pin 1cebc9c1da1c3f52749baf2c370846766d490089",
     "git -C vendor/firedancer ls-tree -r --name-only <pin> -- src/flamenco/vm/instr_test/v3: one file, jump.instr",
@@ -13,8 +13,8 @@
   ],
   "artifacts": [
     "jump.instr at the pin: sha256 37535de2d1abb408fa345e6094e563e260a8342901d0a8e570f6941d623770d6 (checked by the tool)",
-    "notes/v3-coverage.md at a0b4875: census, runner observations, context counts and the separate comparison plan"
+    "notes/v3-coverage.md at d53122e: census, runner observations, the instr_test identification, context counts and the separate comparison plan"
   ],
-  "limitations": "Static source inventory only: no verifier, VM or proof ran. The scoreboard's instr_test suite is the separate test-vectors repository at its pin, which is not fetched on the rig yet; its v3 eligibility is unknown and needs its own census. The comparison plan is not executed; it waits for the interpreter (P0-06) and adapters (P0-07). No substitution of the official target is proposed without an owner decision.",
+  "limitations": "Static source inventory only: no verifier, VM or proof ran. Revision 2 corrects revision 1, which wrongly called instr_test the separate test-vectors repository. Whether any v0 row (102 with a spike byte) may stand in for v3 is an owner decision; v2's memory bytes are different instructions. The comparison plan is not executed; it waits for the interpreter (P0-06) and adapters (P0-07). No substitution of the official target is proposed.",
   "cost": "notes/costs.tsv row v3-census, 2026-12-19"
 }
