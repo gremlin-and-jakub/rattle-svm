@@ -1,0 +1,240 @@
+-- A pure interpreter for the spike's subset of SBPFv3 (solana-sbpf 0.27.0, src/interpreter.rs).
+--
+-- Numbers are native naturals. A u64 is a natural below 2^64, and a byte one below 256.
+-- Opcodes outside the subset fail with `unsupported_instruction`, as an unknown opcode does in
+-- the real interpreter. Divergences from the real VM are listed in notes/spike-semantics.md.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from native.Bool use eqb, leb, ltb
+from native.List use drop, get_elem?, get_or, length, set, take
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+
+-- ---- Words
+
+abbrev pub word_size : ℕ
+word_size = 2 ^ 64
+
+-- A signed i32 immediate, sign-extended to i64 and read as u64.
+abbrev pub sext32 : ℕ → ℕ
+sext32 imm = cond (ltb imm (2 ^ 31)) imm (word_size - 2 ^ 32 + imm)
+
+-- A signed i16 offset, sign-extended to i64 and read as u64.
+abbrev pub sext16 : ℕ → ℕ
+sext16 off = cond (ltb off (2 ^ 15)) off (word_size - 2 ^ 16 + off)
+
+-- wrapping_add and wrapping_sub on u64.
+abbrev pub add64 : ℕ → ℕ → ℕ
+add64 a b = (a + b) % word_size
+
+abbrev pub sub64 : ℕ → ℕ → ℕ
+sub64 a b = (a + (word_size - b)) % word_size
+
+-- ---- Little-endian bytes
+
+abbrev pub from_le : List ℕ → ℕ
+from_le [] = 0
+from_le (b ∷ bs) = b + 256 * from_le bs
+
+abbrev pub to_le : ℕ → ℕ → List ℕ
+to_le zero v = []
+to_le (suc n) v = v % 256 ∷ to_le n (v / 256)
+
+-- ---- Instructions (ebpf.rs: get_insn_unchecked)
+
+pub record Insn : Type 0 where
+  pub opc : ℕ
+  pub dst : ℕ
+  pub src : ℕ
+  pub off : ℕ  -- the i16 as its u16 bits
+  pub imm : ℕ  -- the i32 as its u32 bits
+
+abbrev pub decode : List ℕ → ℕ → Insn
+decode text pc =
+  let b = λ (i : ℕ). get_or text (8 * pc + i) 0 in
+  record {
+    opc = b 0;
+    dst = b 1 % 16;
+    src = b 1 / 16;
+    off = b 2 + 256 * b 3;
+    imm = b 4 + 256 * (b 5 + 256 * (b 6 + 256 * b 7));
+  }
+
+-- ---- Memory (memory_region.rs: AlignedMemoryMapping)
+
+pub record Region : Type 0 where
+  pub start : ℕ
+  pub bytes : List ℕ
+  pub writable : Bool
+
+-- The region that an address falls in, by its upper 32 bits, and the offset into it, if the
+-- 8 bytes from there lie in the region.
+abbrev pub locate : List Region → ℕ → Option (Region × ℕ)
+locate regions addr =
+  elim (get_elem? regions (addr / 2 ^ 32)) [
+    none ↦ none
+  | some r ↦ cond (leb r.start addr && leb (addr - r.start + 8) (length r.bytes))
+      (some (r, addr - r.start)) none
+  ]
+
+pub data ErrorKind : Type 0 where
+  exceeded_max_instructions : ErrorKind
+  execution_overrun : ErrorKind
+  access_violation : ErrorKind
+  unsupported_instruction : ErrorKind
+  invalid_register : ErrorKind
+
+pub data Status : Type 0 where
+  returned : ℕ → Status
+  failed : ErrorKind → Status
+
+-- What a run ends with: how it ended, the instructions it was charged, and the memory.
+pub record Outcome : Type 0 where
+  pub status : Status
+  pub consumed : ℕ
+  pub regions : List Region
+
+pub record State : Type 0 where
+  pub regs : List ℕ  -- r0 to r10
+  pub pc : ℕ
+  pub regions : List Region
+  pub consumed : ℕ
+
+-- One step either goes on or stops with a status and the memory at that point.
+pub data Step : Type 0 where
+  continue : State → Step
+  stop : Status → List Region → Step
+
+abbrev pub op_add64_imm : ℕ
+op_add64_imm = 7
+abbrev pub op_add64_reg : ℕ
+op_add64_reg = 15
+abbrev pub op_sub64_imm : ℕ
+op_sub64_imm = 23
+abbrev pub op_sub64_reg : ℕ
+op_sub64_reg = 31
+abbrev pub op_mov64_imm : ℕ
+op_mov64_imm = 183
+abbrev pub op_mov64_reg : ℕ
+op_mov64_reg = 191
+abbrev pub op_ldxdw : ℕ
+op_ldxdw = 121
+abbrev pub op_stxdw : ℕ
+op_stxdw = 123
+abbrev pub op_ja : ℕ
+op_ja = 5
+abbrev pub op_jeq_imm : ℕ
+op_jeq_imm = 21
+abbrev pub op_jeq_reg : ℕ
+op_jeq_reg = 29
+abbrev pub op_jne_imm : ℕ
+op_jne_imm = 85
+abbrev pub op_jne_reg : ℕ
+op_jne_reg = 93
+abbrev pub op_exit : ℕ
+op_exit = 149
+
+-- Registers r0 to r10 exist. The real interpreter has no such check: the verifier rejects
+-- programs that name others (notes/spike-semantics.md).
+abbrev pub valid_reg : ℕ → Bool
+valid_reg r = ltb r 11
+
+mod _ (text : List ℕ) (s : State) (i : Insn) where
+  abbrev pub reg : ℕ → ℕ
+  reg r = get_or s.regs r 0
+
+  abbrev pub fail : ErrorKind → Step
+  fail e = stop (failed e) s.regions
+
+  abbrev pub goto : ℕ → Step
+  goto target = continue (record s { pc = target })
+
+  abbrev pub next : Step
+  next = goto (s.pc + 1)
+
+  -- (next_pc as i64 + off as i64) as u64
+  abbrev pub jump : Step
+  jump = goto (add64 (s.pc + 1) (sext16 i.off))
+
+  abbrev pub branch : Bool → Step
+  branch taken = cond taken jump next
+
+  -- Writes dst and goes on, if the registers that the instruction names exist.
+  abbrev pub write : (uses_src : Bool) → ℕ → Step
+  write uses_src v =
+    cond (valid_reg i.dst && cond uses_src (valid_reg i.src) true)
+      (continue (record s { regs = set s.regs i.dst v; pc = s.pc + 1 }))
+      (fail invalid_register)
+
+  abbrev pub compare : (uses_src : Bool) → Bool → Step
+  compare uses_src taken =
+    cond (valid_reg i.dst && cond uses_src (valid_reg i.src) true) (branch taken) (fail invalid_register)
+
+  abbrev pub load : Step
+  load =
+    cond (valid_reg i.dst && valid_reg i.src)
+      (elim (locate s.regions (add64 (reg i.src) (sext16 i.off))) [
+        none ↦ fail access_violation
+      | some found ↦ write true (from_le (take 8 (drop found.1 found.0.bytes)))
+      ])
+      (fail invalid_register)
+
+  abbrev pub store : Step
+  store =
+    let addr = add64 (reg i.dst) (sext16 i.off) in
+    cond (valid_reg i.dst && valid_reg i.src)
+      (elim (locate s.regions addr) [
+        none ↦ fail access_violation
+      | some found ↦ cond found.0.writable
+          (continue (record s {
+            regions = set s.regions (addr / 2 ^ 32) (record found.0 {
+              bytes = take found.1 found.0.bytes ++ to_le 8 (reg i.src) ++ drop (found.1 + 8) found.0.bytes
+            });
+            pc = s.pc + 1
+          }))
+          (fail access_violation)
+      ])
+      (fail invalid_register)
+
+  abbrev pub execute : Step
+  execute =
+    let is = λ (op : ℕ). eqb i.opc op in
+    cond (is op_add64_imm) (write false (add64 (reg i.dst) (sext32 i.imm))) (
+    cond (is op_add64_reg) (write true (add64 (reg i.dst) (reg i.src))) (
+    cond (is op_sub64_imm) (write false (sub64 (reg i.dst) (sext32 i.imm))) (
+    cond (is op_sub64_reg) (write true (sub64 (reg i.dst) (reg i.src))) (
+    cond (is op_mov64_imm) (write false (sext32 i.imm)) (
+    cond (is op_mov64_reg) (write true (reg i.src)) (
+    cond (is op_ldxdw) load (
+    cond (is op_stxdw) store (
+    cond (is op_ja) jump (
+    cond (is op_jeq_imm) (compare false (eqb (reg i.dst) (sext32 i.imm))) (
+    cond (is op_jeq_reg) (compare true (eqb (reg i.dst) (reg i.src))) (
+    cond (is op_jne_imm) (compare false (not (eqb (reg i.dst) (sext32 i.imm)))) (
+    cond (is op_jne_reg) (compare true (not (eqb (reg i.dst) (reg i.src)))) (
+    cond (is op_exit) (stop (returned (reg 0)) s.regions)
+      (fail unsupported_instruction))))))))))))))
+
+-- One instruction, after it has been charged (interpreter.rs: step, from its third check on).
+abbrev pub step : List ℕ → State → Step
+step text s =
+  cond (ltb (length text) (8 * s.pc + 8))
+    (stop (failed execution_overrun) s.regions)
+    (execute text s (decode text s.pc))
+
+-- At most `fuel` more instructions: the meter's remaining budget.
+abbrev pub run : ℕ → List ℕ → State → Outcome
+run zero text s = record { status = failed exceeded_max_instructions; consumed = s.consumed; regions = s.regions }
+run (suc fuel) text s =
+  let charged = record s { consumed = s.consumed + 1 } in
+  elim (step text charged) [
+    continue after ↦ run fuel text after
+  | stop status regions ↦ record { status = status; consumed = charged.consumed; regions = regions }
+  ]
+
+-- The spike's theorem is about this function: a program's text, its initial registers r0 to
+-- r10 and memory regions, and the meter's budget. Execution starts at instruction 0.
+abbrev pub interpret : (text : List ℕ) (regs : List ℕ) (regions : List Region) (meter : ℕ) → Outcome
+interpret text regs regions meter =
+  run meter text (record { regs = regs; pc = 0; regions = regions; consumed = 0 })

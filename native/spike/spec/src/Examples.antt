@@ -1,0 +1,163 @@
+-- Small programs and what the specification says they do, each checked by computation.
+-- The expected values were worked out by hand from solana-sbpf 0.27.0's interpreter.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌
+from SbpfSpec.Sbpf use
+    Region, Status, access_violation, exceeded_max_instructions, execution_overrun, failed,
+    interpret, invalid_register, returned, unsupported_instruction
+from std.Bool use false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- An instruction's 8 bytes: opcode, dst | src << 4, off (u16, LE), imm (u32, LE).
+abbrev insn : ℕ → ℕ → ℕ → ℕ → ℕ → List ℕ
+insn opc dst src off imm =
+  [ opc, dst + 16 * src, off % 256, off / 256,
+    imm % 256, imm / 256 % 256, imm / 65536 % 256, imm / 16777216 ]
+
+abbrev zeros : List ℕ
+zeros = [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
+
+abbrev stack : Region
+stack = record { start = 8589934592; bytes = [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ]; writable = true }
+
+abbrev rodata : Region
+rodata = record { start = 0; bytes = [ 1, 2, 3, 4, 5, 6, 7, 8 ]; writable = false }
+
+abbrev bytecode : Region
+bytecode = record { start = 4294967296; bytes = []; writable = false }
+
+abbrev memory : List Region
+memory = [ rodata, bytecode, stack ]
+
+abbrev status_of : List ℕ → ℕ → Status
+status_of text meter = (interpret text zeros memory meter).status
+
+abbrev consumed_of : List ℕ → ℕ → ℕ
+consumed_of text meter = (interpret text zeros memory meter).consumed
+
+-- mov64 r0, 5; add64 r0, -2; exit
+abbrev arith : List ℕ
+arith = insn 183 0 0 0 5 ++ insn 7 0 0 0 4294967294 ++ insn 149 0 0 0 0
+
+arith-returns : status_of arith 10 ≡ returned 3
+arith-returns = refl
+
+arith-charges : consumed_of arith 10 ≡ 3
+arith-charges = refl
+
+-- With a budget of 2, the third instruction is refused, and 2 are charged.
+arith-runs-out : status_of arith 2 ≡ failed exceeded_max_instructions
+arith-runs-out = refl
+
+arith-runs-out-charges : consumed_of arith 2 ≡ 2
+arith-runs-out-charges = refl
+
+-- Wrapping: mov64 r0, 0; sub64 r0, 1; exit gives 2^64 - 1.
+abbrev wrap : List ℕ
+wrap = insn 183 0 0 0 0 ++ insn 23 0 0 0 1 ++ insn 149 0 0 0 0
+
+wrap-returns : status_of wrap 10 ≡ returned 18446744073709551615
+wrap-returns = refl
+
+-- mov64 imm sign-extends: mov64 r0, -1 gives 2^64 - 1.
+abbrev minus_one : List ℕ
+minus_one = insn 183 0 0 0 4294967295 ++ insn 149 0 0 0 0
+
+minus_one-returns : status_of minus_one 10 ≡ returned 18446744073709551615
+minus_one-returns = refl
+
+-- Falling off the end: mov64 r0, 1 and no exit. 2 instructions are charged.
+abbrev no_exit : List ℕ
+no_exit = insn 183 0 0 0 1
+
+no_exit-overruns : status_of no_exit 10 ≡ failed execution_overrun
+no_exit-overruns = refl
+
+no_exit-charges : consumed_of no_exit 10 ≡ 2
+no_exit-charges = refl
+
+-- A loop that counts r0 down from 3: mov64 r0, 3; sub64 r0, 1; jne r0, 0, -2; exit
+abbrev countdown : List ℕ
+countdown = insn 183 0 0 0 3 ++ insn 23 0 0 0 1 ++ insn 85 0 0 65534 0 ++ insn 149 0 0 0 0
+
+countdown-returns : status_of countdown 100 ≡ returned 0
+countdown-returns = refl
+
+countdown-charges : consumed_of countdown 100 ≡ 8
+countdown-charges = refl
+
+-- ja over an unsupported instruction: ja +1; (opcode 0); mov64 r0, 7; exit
+abbrev skip : List ℕ
+skip = insn 5 0 0 1 0 ++ insn 0 0 0 0 0 ++ insn 183 0 0 0 7 ++ insn 149 0 0 0 0
+
+skip-returns : status_of skip 10 ≡ returned 7
+skip-returns = refl
+
+unsupported : status_of (insn 0 0 0 0 0) 10 ≡ failed unsupported_instruction
+unsupported = refl
+
+-- jeq taken and not taken: mov64 r1, 4; jeq r1, 4, +1; mov64 r0, 9; jeq r1, r0, +1; exit; mov64 r0, 8; exit
+-- r1 = 4 = imm, so the jump skips mov64 r0, 9. Then r0 = 0 ≠ r1, so no jump: exit with 0.
+abbrev eq_test : List ℕ
+eq_test = insn 183 1 0 0 4 ++ insn 21 1 0 1 0 ++ insn 21 1 0 1 4 ++ insn 183 0 0 0 9
+  ++ insn 29 1 0 1 0 ++ insn 149 0 0 0 0 ++ insn 183 0 0 0 8 ++ insn 149 0 0 0 0
+
+eq_test-returns : status_of eq_test 20 ≡ returned 0
+eq_test-returns = refl
+
+-- Store then load on the stack. Immediates are only 32 bits, so the caller sets r1 to the
+-- stack's address.
+abbrev stack_regs : List ℕ
+stack_regs = [ 0, 8589934592, 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
+
+-- mov64 r2, -3; stxdw [r1 + 8], r2; ldxdw r0, [r1 + 8]; exit
+abbrev store_load : List ℕ
+store_load = insn 183 2 0 0 4294967293 ++ insn 123 1 2 8 0 ++ insn 121 0 1 8 0 ++ insn 149 0 0 0 0
+
+store_load-returns :
+  (interpret store_load stack_regs memory 10).status ≡ returned 18446744073709551613
+store_load-returns = refl
+
+-- The stored bytes are little endian.
+store_load-memory :
+  (interpret store_load stack_regs memory 10).regions
+    ≡ [ rodata, bytecode,
+        record { start = 8589934592; writable = true;
+          bytes = [ 0, 0, 0, 0, 0, 0, 0, 0, 253, 255, 255, 255, 255, 255, 255, 255 ] } ]
+store_load-memory = refl
+
+-- An 8-byte load at offset 9 of the 16-byte stack runs past its end.
+past_end :
+  (interpret (insn 121 0 1 9 0 ++ insn 149 0 0 0 0) stack_regs memory 10).status ≡ failed access_violation
+past_end = refl
+
+-- A negative offset below the region's start: [r1 - 1].
+below_start :
+  (interpret (insn 121 0 1 65535 0 ++ insn 149 0 0 0 0) stack_regs memory 10).status ≡ failed access_violation
+below_start = refl
+
+-- Read-only: rodata loads, but a store to it is refused. r0 = 0 addresses rodata.
+rodata_load : status_of (insn 121 0 0 0 0 ++ insn 149 0 0 0 0) 10 ≡ returned 578437695752307201
+rodata_load = refl
+
+rodata_store : status_of (insn 123 0 1 0 0 ++ insn 149 0 0 0 0) 10 ≡ failed access_violation
+rodata_store = refl
+
+-- No region 5.
+unmapped :
+  (interpret (insn 121 0 1 0 0 ++ insn 149 0 0 0 0) [ 0, 21474836480, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] memory 10).status
+    ≡ failed access_violation
+unmapped = refl
+
+-- r11 is no register.
+bad_register : status_of (insn 183 11 0 0 1 ++ insn 149 0 0 0 0) 10 ≡ failed invalid_register
+bad_register = refl
+
+-- A jump backwards past the start wraps to a huge pc: ja -2 at pc 0.
+before_start : status_of (insn 5 0 0 65534 0) 10 ≡ failed execution_overrun
+before_start = refl
+
+-- A zero budget charges nothing and runs nothing.
+no_budget : consumed_of arith 0 ≡ 0
+no_budget = refl

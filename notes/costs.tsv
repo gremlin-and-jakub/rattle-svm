@@ -11,3 +11,5 @@
 # note           what was left behind for the next ticket; anything worth knowing
 #
 # date    ticket    phase    rattle    proved    attempts    minutes    check_seconds    note
+2026-12-18	spike-spec-draft	0	3237c14	23	4	8	1	hand-written AnTT spec of the spike subset; 23 refl examples (spec tests, not code proofs); 3 failed checks on syntax before it passed; playbook entries on AnTT syntax
+2026-12-18	lean-route-trial	0	3237c14	1	2	15	1.4	our own small Lean spec translated; 298 declarations accepted by both kernels; arith_returns checked; rests on Prim.Axiom.lem; first check failed only because antt was not built yet; playbook entry on the type mapping

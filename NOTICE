@@ -6,7 +6,10 @@ Licensed under the Apache License, Version 2.0. See LICENSE.
 Third-party material
 --------------------
 
-None is included yet.
+- Rattle, https://github.com/anthropics/rattle, Apache-2.0,
+  commit 3237c1496bb7566637d2bacf51c67d8c984d4e56.
+  .claude/skills/rattle/ and .claude/skills/antt/ are copies of its skills/ folder,
+  unchanged, as AGENTS.md asks.
 
 When code or definitions from another project are brought into this repository,
 record here: the project, its licence, the commit, and which files derive from it.
